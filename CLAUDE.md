@@ -186,7 +186,15 @@ gets three stars in all three (its settings differ per arena since 0.6.0
 made the turret and mortar weigh; `CH=<challenge> cargo test --release
 search_fighter -- --ignored --nocapture` lists three-star settings).
 Rerun them after any physics change; `chassis` tests check a plain Mule
-is exactly the reference build. `cargo test trace_maze -- --ignored --nocapture` with
+is exactly the reference build. Ignored tables measure the build's
+choices with the same wiring (`cargo test --release chassis_table` and
+`tracks_table`, each `-- --ignored --nocapture`); rerun them after tuning
+a chassis or a track kind, so none becomes a free gain. The hull editor
+has a seeded fuzz test (`FUZZ_STEPS=20000 cargo test --release
+random_keys` for a long run), and `main.rs` plays the demo tour headless
+and checks it ends on Sleet Lua. Snapshot tests render screens for eyes:
+`ICEWIRE_SNAP=<dir> cargo test arena_snapshots hull_snapshots -- --ignored`,
+then `tools/looks/ansi2png.py` on the `.ansi` files. `cargo test trace_maze -- --ignored --nocapture` with
 `ROVER=<file>` and `CH=<challenge>` prints a run's trace for tuning.
 
 Never use MindRover's or CogniToy's names, text, component names, art or
