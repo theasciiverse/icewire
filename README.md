@@ -261,6 +261,19 @@ wire 2 to 4 fwd
 wire 1 to 5 right
 ```
 
+A rover whose body you have built is saved as `icewire rover 2`, its
+hull as more lines of the same file:
+
+```
+paint blue 8 6 30 20
+mark 17 13 7 white
+piece hull at 8 6
+piece tread at 3 5 part 3
+piece tread at 31 5 mirror part 4
+piece eye at 10 7 part 6
+piece fin at 8 20
+```
+
 The same folder holds `records.txt` (your best results), `league.txt`
 (how far into the season you are), `settings.txt` and `session.log`. The arena runs at a fixed 60 ticks a second with its
 own arithmetic, so the same rover always does exactly the same run, on

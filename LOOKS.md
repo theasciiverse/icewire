@@ -6,6 +6,16 @@ does, and players should be able to put together, decorate and own their
 rover's look. Zooming the arena in and scrolling more is fine; a small
 scale in play and a zoomed-in scale while building is fine.
 
+**Built in 0.6.0 (2026-11-28, overnight).** The direction below, revised
+twice in the conversation, became the game: a detailed, stationary glyph
+editor beside the bench (`src/build.rs`), a library of pieces with twins
+and swaps (`src/hull.rs`), the arena drawn small from the same pieces in
+Braille over quadrant paint with key glyphs (`src/ui.rs`, `draw_rover`),
+the build driving the rover (`src/chassis.rs`), three chassis, hand
+drawing and paint schemes. What did not make it: a test pad (r runs any
+challenge from the hull), logic boards in a cutaway, damage that takes
+parts off (hits only scorch the paint), versus cards before a battle.
+
 This note is the exploration, not a decision: what we have, what others
 have done, every way of drawing we tried (with real output from the
 prototypes in `tools/looks/`, rerun them with `python3 tools/looks/<file>`),
