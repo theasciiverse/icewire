@@ -2137,6 +2137,16 @@ mod tests {
         app.arena_view = false;
         std::fs::write(format!("{dir}/live-wide.ansi"), screen_ansi(&mut app, 160, 42)).unwrap();
         app.stop();
+        // the lesson's beat on the body, at the recording size
+        let mut l = App::new(true);
+        l.lesson_start();
+        while l.lesson.as_ref().is_some_and(|x| crate::lesson::BEATS[x.beat].title != "Its body") {
+            l.key(KeyEvent::new_with_kind(KeyCode::Right, KeyModifiers::NONE, KeyEventKind::Press));
+        }
+        for _ in 0..200 {
+            l.tick();
+        }
+        std::fs::write(format!("{dir}/lesson-body.ansi"), screen_ansi(&mut l, 100, 30)).unwrap();
         // the garage: a turning rover at 100x30, its plate at 120x45
         app.garage = [crate::design::NIGHTJAR, crate::design::KETTLE, crate::design::COMET]
             .iter()

@@ -66,7 +66,7 @@ const DRIVE_X: i32 = 42;
 /// out of time; a number into the tracks, out of time; plus the compass
 /// into the gyro, 53.4 s and one star; tracks at 100, 40.5 s and two;
 /// slowing within 3 m of a checkpoint, 36.5 s and three.
-pub const BEATS: [Beat; 16] = [
+pub const BEATS: [Beat; 17] = [
     Beat {
         title: "The bench",
         say: "Ines pulls a stool up to the workbench. \"Every rover is a Mule: two tracks and a gyro. Sensors feel the ice, logic decides, drive moves. Tonight you wire one yourself.\" On the right sit the parts every Mule has: the left track, the right track and the gyro. Nothing is wired yet.",
@@ -141,6 +141,11 @@ pub const BEATS: [Beat; 16] = [
         title: "Third lap",
         say: "Flat out down the straights, easing off for every checkpoint: round in about 36 seconds, three stars. Ines writes something in the notebook and turns it round for you to read: First Light, in pencil.",
         acts: &[Press(Char('r')), UntilDone(LAP), Hold(360), Press(Esc)],
+    },
+    Beat {
+        title: "Its body",
+        say: "b shows the rover's body, nose up: a tread either side, the compasses and the gyro in boxes of their own, lights front and back. Every sensor, track and weapon you wire gets a piece here; where an eye sits is where it looks, and heavy kit is slow off the mark. Paint it and dress it up. b goes back to the wiring.",
+        acts: &[Press(Char('b')), Hold(420), Press(Char('b'))],
     },
     Beat {
         title: "Your turn",
@@ -242,6 +247,7 @@ impl App {
 
     /// The world as the lesson starts it: a blank Mule on the bench.
     fn lesson_reset(&mut self) {
+        self.hull = Default::default();
         self.stop();
         self.popup = None;
         self.mode = Mode::Edit;
@@ -516,6 +522,7 @@ impl App {
     pub fn lesson_leave(&mut self) {
         let Some(l) = self.lesson.take() else { return };
         self.stop();
+        self.hull = Default::default();
         self.popup = None;
         self.mode = Mode::Edit;
         self.design = l.saved.design;
@@ -535,6 +542,7 @@ impl App {
             return;
         }
         self.stop();
+        self.hull = Default::default();
         self.stem = None;
         self.undo.clear();
         self.save();
