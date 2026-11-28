@@ -1629,7 +1629,9 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), loo
                 let wx = (x + ox) as f64 + qx;
                 let wy = (y + oy) as f64 + qy;
                 let (lx, ly) = to_local(wx / tw - r.x, wy / th - r.y);
-                q[i] = sk.paint_at(lx, ly).map(dull);
+                // scorch marks darken the paint where hits landed
+                let burnt = r.scorch.iter().any(|&(sx, sy)| (sx - lx).powi(2) + (sy - ly).powi(2) < 0.0036);
+                q[i] = sk.paint_at(lx, ly).map(dull).map(|c| if burnt { ((c.0 as u16 * 2 / 5) as u8, (c.1 as u16 * 2 / 5) as u8, (c.2 as u16 * 2 / 5) as u8) } else { c });
             }
             if q.iter().any(|v| v.is_some()) {
                 paint.insert((x, y), q);

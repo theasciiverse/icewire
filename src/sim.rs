@@ -196,11 +196,29 @@ pub struct Rover {
     /// How far each track has rolled, left and right, metres (for the
     /// drawing; nothing drives by it).
     pub odo: [f64; 2],
+    /// Where hits have scorched it, in its own metres (x right, y
+    /// forward), the latest last (for the drawing).
+    pub scorch: Vec<(f64, f64)>,
 }
 
 impl Rover {
+    /// Marks a hit from this world point: a scorch on the hull's side
+    /// facing it, kept in the rover's own frame so it turns with it.
+    fn scorch_from(&mut self, wx: f64, wy: f64) {
+        let (dx, dy) = (wx - self.x, wy - self.y);
+        let (s, c) = (crate::geom::sin(self.h), crate::geom::cos(self.h));
+        let (lx, ly) = (dx * c + dy * s, dx * s - dy * c);
+        let d = lx.hypot(ly).max(1e-9);
+        // just inside the plate's edge, towards where the hit came from
+        let k = (d.min(0.24)) / d;
+        self.scorch.push((lx * k, ly * k * 1.2));
+        if self.scorch.len() > 24 {
+            self.scorch.remove(0);
+        }
+    }
+
     pub(crate) fn new(x: f64, y: f64, heading_deg: f64) -> Rover {
-        Rover { x, y, h: rad(heading_deg), vx: 0.0, vy: 0.0, spin: 0.0, drive: Drive::default(), bumps: [false; 4], fell: None, next_cp: 0, trail: VecDeque::new(), charge: CHARGE, stalled: None, reload_pellet: 0, reload_lob: 0, hit_at: None, odo: [0.0, 0.0] }
+        Rover { x, y, h: rad(heading_deg), vx: 0.0, vy: 0.0, spin: 0.0, drive: Drive::default(), bumps: [false; 4], fell: None, next_cp: 0, trail: VecDeque::new(), charge: CHARGE, stalled: None, reload_pellet: 0, reload_lob: 0, hit_at: None, odo: [0.0, 0.0], scorch: Vec::new() }
     }
 
     /// Still in play: not off the ring, not out of charge.
@@ -603,6 +621,7 @@ impl Sim {
                     let r = &mut self.rovers[j].rover;
                     r.vx += ux * PELLET_PUSH * light;
                     r.vy += uy * PELLET_PUSH * light;
+                    r.scorch_from(px, py);
                     self.splashes.push((px, py, self.tick, false));
                     if self.ch.goal == Goal::Battle {
                         self.hurt(j, PELLET_HIT, "A pellet");
@@ -637,6 +656,7 @@ impl Sim {
                     let (ux, uy) = if d > 1e-9 { (dx / d, dy / d) } else { (0.0, 0.0) };
                     r.vx += ux * LOB_PUSH * light;
                     r.vy += uy * LOB_PUSH * light;
+                    r.scorch_from(l.x1, l.y1);
                     if self.ch.goal == Goal::Battle {
                         self.hurt(j, LOB_HIT, "A slush ball");
                     }
