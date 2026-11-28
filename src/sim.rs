@@ -1061,6 +1061,41 @@ wire 10 to 5 back
         matches!(s.outcome, Outcome::Won(_))
     }
 
+    /// How each kind of track does with the same wiring on a Mule: cargo
+    /// test --release tracks_table -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn tracks_table() {
+        let cases: Vec<(&str, String)> = vec![
+            ("ring-hall", crate::design::STARTER.to_string()),
+            ("ring-hall", RACER.to_string()),
+            ("long-window", RACER.to_string()),
+            ("cold-stores", FOLLOWER.to_string()),
+            ("puck", crate::design::STARTER.replace("value 60", "value 100")),
+            ("boiler-room", GUNNER.to_string()),
+            ("dome", fighter(80, 5, 1.0, 0.0, 10.0)),
+        ];
+        for (ch, src) in cases {
+            let mut row = format!("{ch:<12} {:<10}", Design::from_text(&src).unwrap().name);
+            for t in ["tread", "wheels", "skis"] {
+                let mut d = Design::from_text(&src).unwrap();
+                let mut h = d.look();
+                for p in h.pieces.iter_mut().filter(|p| p.key == "tread") {
+                    p.key = t;
+                }
+                d.hull = Some(h);
+                let mut s = Sim::new(challenge::by_id(ch).unwrap(), d);
+                s.run(u32::MAX);
+                let res = match s.outcome {
+                    Outcome::Won(_) => format!("won {:.1}s {}*", s.secs(), s.ch.stars(s.secs(), s.rovers[0].rover.charge)),
+                    _ => "lost".to_string(),
+                };
+                row.push_str(&format!("  {t}: {res:<16}"));
+            }
+            println!("{row}");
+        }
+    }
+
     /// How each chassis does with the same wiring: cargo test --release
     /// chassis_table -- --ignored --nocapture
     #[test]
