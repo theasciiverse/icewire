@@ -150,8 +150,13 @@ build changing how the rover drives.
 - [x] **The build drives the rover.** Mass, inertia, centre of mass,
       track types and spacing; a plain symmetric Mule drives as today and
       the balance pins and the lesson are rerun against it.
-- [ ] **Alive and testable.** Pieces lit as their parts work, a live
-      readout of mass, speed, turning and pull, and a test pad.
+- [x] **Alive and testable.** Pieces lit as their parts work (an eye
+      seeing, the radar with a fix, a bumper touching, a gun just fired),
+      treads that roll with each track, and a live readout of mass, speed,
+      spin, grip and pull with the centre of mass on the plate. The test
+      pad was left out: r runs the rover in any challenge straight from
+      the hull, and a pad would have been a challenge woven through the
+      league, records and lists for little more.
 
 ## 1.0.0
 

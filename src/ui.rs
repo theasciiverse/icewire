@@ -1531,6 +1531,25 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), e: 
             rgb(i.rgb())
         }
     };
+    // a part at work lights its piece: a sensor reading something, a gun
+    // just fired
+    let working = |part: Option<u32>| -> Option<bool> {
+        let id = part?;
+        let i = e.design.parts.iter().position(|p| p.id == id)?;
+        let kind = e.design.parts[i].kind;
+        Some(match kind {
+            crate::parts::Kind::PelletGun => r.reload_pellet + 8 > crate::sim::PELLET_RELOAD,
+            crate::parts::Kind::Lobber => r.reload_lob + 12 > crate::sim::LOB_RELOAD,
+            _ => e.brain.out.get(i).is_some_and(|v| *v != 0.0),
+        })
+    };
+    let lit = |c: Color, on: Option<bool>| -> Color {
+        match (on, c) {
+            (Some(true), _) if !stalled => Color::Rgb(255, 255, 235),
+            (Some(false), Color::Rgb(r, g, b)) => Color::Rgb((r as u16 * 3 / 4) as u8, (g as u16 * 3 / 4) as u8, (b as u16 * 3 / 4) as u8),
+            _ => c,
+        }
+    };
     let dull = |c: (u8, u8, u8)| if stalled { ((c.0 as u16 / 3 + 25) as u8, (c.1 as u16 / 3 + 28) as u8, (c.2 as u16 / 3 + 32) as u8) } else { c };
     let (s, c) = (geom::sin(r.h), geom::cos(r.h));
     // world offset from the rover to its own metres, and back
@@ -1573,7 +1592,7 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), e: 
         let (ax, ay) = to_world(l.from.0, l.from.1);
         let (bx, by) = to_world(l.to.0, l.to.1);
         let len = ((bx - ax).hypot(by - ay) * sc.dpm * 2.0).ceil().max(1.0) as i32;
-        let col = ink(l.ink);
+        let col = lit(ink(l.ink), working(l.part));
         if l.barrel && sc.tw >= 8 && barrel_glyph.is_some() {
             let g = barrel_glyph.unwrap_or('║');
             for k in 0..=len {
@@ -1595,10 +1614,35 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), e: 
             cell.1 = col;
         }
     }
+    // rolling treads: ticks across each track, moving as it rolls
+    if sc.tw >= 8 {
+        let tick_col = ink(crate::hull::Ink::Wheel);
+        for &([l, t, rr, b], left) in &sk.tracks {
+            let odo = r.odo[if left { 0 } else { 1 }];
+            let gap = 0.09;
+            let phase = odo.rem_euclid(gap);
+            let mut y = b + phase;
+            while y <= t {
+                let (ax, ay) = to_world(l, y);
+                let (bx, by) = to_world(rr, y);
+                let n = ((bx - ax).hypot(by - ay) * sc.dpm * 2.0).ceil().max(1.0) as i32;
+                for k in 0..=n {
+                    let f = k as f64 / n as f64;
+                    let (wx, wy) = (ax + (bx - ax) * f, ay + (by - ay) * f);
+                    let dx = (wx * sc.dpm).floor() as i32 - ox * 2;
+                    let dy = (wy * sc.dpm).floor() as i32 - oy * 4;
+                    const BITS: [[u8; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+                    let cell = dots.entry((dx.div_euclid(2), dy.div_euclid(4))).or_insert((0, tick_col));
+                    cell.0 |= BITS[dx.rem_euclid(2) as usize][dy.rem_euclid(4) as usize];
+                }
+                y += gap;
+            }
+        }
+    }
     // key pieces: a glyph each, spread out when two want one cell; too
     // small to read when zoomed out
     if sc.tw >= 8 {
-        for &(lx, ly, g, i) in &sk.glyphs {
+        for &(lx, ly, g, i, part) in &sk.glyphs {
             let (wx, wy) = to_world(lx, ly);
             let (fx, fy) = (wx * tw - ox as f64, wy * th - oy as f64);
             let mut at = (fx.floor() as i32, fy.floor() as i32);
@@ -1621,7 +1665,7 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), e: 
                     None => continue,
                 }
             }
-            glyphs.insert(at, (g, ink(i)));
+            glyphs.insert(at, (g, lit(ink(i), working(part))));
         }
     }
     // compose, cell by cell

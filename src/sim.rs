@@ -35,13 +35,13 @@ pub const CHARGE: f64 = 100.0;
 const PELLET_SPEED: f64 = 7.0;
 const PELLET_RANGE: f64 = 8.0;
 const PELLET_HIT: f64 = 5.0;
-const PELLET_RELOAD: u32 = TICKS_PER_SEC / 2;
+pub const PELLET_RELOAD: u32 = TICKS_PER_SEC / 2;
 const PELLET_PUSH: f64 = 0.6;
 /// A lob flies this fast over the ground, metres a second.
 const LOB_SPEED: f64 = 5.0;
 pub const LOB_SPLASH: f64 = 1.0;
 const LOB_HIT: f64 = 15.0;
-const LOB_RELOAD: u32 = TICKS_PER_SEC * 2;
+pub const LOB_RELOAD: u32 = TICKS_PER_SEC * 2;
 const LOB_PUSH: f64 = 1.2;
 
 pub struct Arena {
@@ -193,11 +193,14 @@ pub struct Rover {
     pub reload_lob: u32,
     /// When it was last hit, for the flash.
     pub hit_at: Option<u32>,
+    /// How far each track has rolled, left and right, metres (for the
+    /// drawing; nothing drives by it).
+    pub odo: [f64; 2],
 }
 
 impl Rover {
     fn new(x: f64, y: f64, heading_deg: f64) -> Rover {
-        Rover { x, y, h: rad(heading_deg), vx: 0.0, vy: 0.0, spin: 0.0, drive: Drive::default(), bumps: [false; 4], fell: None, next_cp: 0, trail: VecDeque::new(), charge: CHARGE, stalled: None, reload_pellet: 0, reload_lob: 0, hit_at: None }
+        Rover { x, y, h: rad(heading_deg), vx: 0.0, vy: 0.0, spin: 0.0, drive: Drive::default(), bumps: [false; 4], fell: None, next_cp: 0, trail: VecDeque::new(), charge: CHARGE, stalled: None, reload_pellet: 0, reload_lob: 0, hit_at: None, odo: [0.0, 0.0] }
     }
 
     /// Still in play: not off the ring, not out of charge.
@@ -727,6 +730,11 @@ impl Sim {
             r.vy = fy * along + fx * side;
             r.x += r.vx * DT;
             r.y += r.vy * DT;
+            // the tracks roll with the speed along, the inner one slower in
+            // a turn
+            let along = r.vx * fx + r.vy * fy;
+            r.odo[0] += (along + r.spin * 0.3) * DT;
+            r.odo[1] += (along - r.spin * 0.3) * DT;
             r.bumps = [false; 4];
         }
         // 3. rovers push each other

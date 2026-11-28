@@ -1051,7 +1051,11 @@ pub fn ansi(h: &Hull) -> String {
 pub struct Sketch {
     pub paint: Vec<Option<(u8, u8, u8)>>,
     pub lines: Vec<SketchLine>,
-    pub glyphs: Vec<(f64, f64, char, Ink)>,
+    /// Key pieces: where, the glyph, its ink, and the part it is the body of.
+    pub glyphs: Vec<(f64, f64, char, Ink, Option<u32>)>,
+    /// Each track's rectangle in the rover's metres (left, front, right,
+    /// back) and whether it drives on the left, for rolling treads.
+    pub tracks: Vec<([f64; 4], bool)>,
     /// How far from the middle anything reaches, in metres.
     pub reach: f64,
 }
@@ -1063,6 +1067,8 @@ pub struct SketchLine {
     pub ink: Ink,
     /// A gun barrel: drawn as a glyph at the angles glyphs have.
     pub barrel: bool,
+    /// The part it is the body of, to light while it works.
+    pub part: Option<u32>,
 }
 
 impl Sketch {
@@ -1077,11 +1083,17 @@ impl Sketch {
         }
         let mut lines = Vec::new();
         let mut glyphs = Vec::new();
+        let mut tracks = Vec::new();
         for pl in &h.pieces {
             let pc = pl.piece();
             let (w, ht) = pl.size();
             let (x0, y0, x1, y1) = (pl.x as f64, pl.y as f64, (pl.x + w) as f64, (pl.y + ht) as f64);
-            let line = |a: (f64, f64), b: (f64, f64), barrel: bool| SketchLine { from: to_local(a.0, a.1), to: to_local(b.0, b.1), ink: pc.ink, barrel };
+            let line = |a: (f64, f64), b: (f64, f64), barrel: bool| SketchLine { from: to_local(a.0, a.1), to: to_local(b.0, b.1), ink: pc.ink, barrel, part: pl.part };
+            if pc.body_of.contains(&Kind::TrackLeft) {
+                let (l, t) = to_local(x0 + 0.5, y0 + 0.5);
+                let (r, b) = to_local(x1 - 0.5, y1 - 0.5);
+                tracks.push(([l, t, r, b], (x0 + x1) / 2.0 < MID_X));
+            }
             if pc.arena == Arena::Panel {
                 let (r, g, b) = pc.ink.rgb();
                 for (x, y, _) in pl.cells() {
@@ -1110,7 +1122,7 @@ impl Sketch {
                 }
                 Arena::Glyph(c) => {
                     let (lx, ly) = to_local((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-                    glyphs.push((lx, ly, c, pc.ink));
+                    glyphs.push((lx, ly, c, pc.ink, pl.part));
                 }
                 Arena::Barrel(c) => {
                     let stamp = pl.stamp();
@@ -1118,7 +1130,7 @@ impl Sketch {
                     if let Some((dx, dy)) = at {
                         lines.push(line((x0 + dx, y0), (x0 + dx, y0 + dy - 1.0), true));
                         let (lx, ly) = to_local(x0 + dx, y0 + dy);
-                        glyphs.push((lx, ly, c, pc.ink));
+                        glyphs.push((lx, ly, c, pc.ink, pl.part));
                     }
                 }
                 Arena::Fill => {
@@ -1143,7 +1155,7 @@ impl Sketch {
                 reach = reach.max(x.hypot(y));
             }
         }
-        Sketch { paint, lines, glyphs, reach: reach + 0.05 }
+        Sketch { paint, lines, glyphs, tracks, reach: reach + 0.05 }
     }
 
     /// The paint at a point in the rover's own metres.
