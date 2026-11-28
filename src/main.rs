@@ -9,6 +9,7 @@ mod campaign;
 mod challenge;
 mod design;
 mod geom;
+mod hull;
 mod lua;
 mod parts;
 mod replay;
@@ -42,6 +43,8 @@ the night league's challenges on Europa. In the game, ? shows the keys.
                    every key shown (nothing is saved)
   --demo           watch a short tour (nothing is saved)
   --replay FILE    watch a saved match
+  --look ROVER     print a rover's hull in colour (a rover file, or a
+                   built-in rover's name: homer, sprocket, kettle, ...)
   --tournament ... rovers and bots fight each other headless; see
                    icewire --tournament --help
   --version
@@ -117,6 +120,25 @@ fn main() -> ExitCode {
             "--version" | "-V" => {
                 println!("{}", version());
                 return ExitCode::SUCCESS;
+            }
+            "--look" => {
+                let Some(r) = args.get(i + 1) else {
+                    eprintln!("icewire: --look needs a rover file or name");
+                    return ExitCode::from(2);
+                };
+                return match tournament::entrant(r) {
+                    Ok(d) => {
+                        println!("{}", d.name);
+                        let h = d.look();
+                        print!("{}", hull::ansi(&h));
+                        print!("{}", hull::legend(&h, &d));
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("icewire: {e}");
+                        ExitCode::from(2)
+                    }
+                };
             }
             "--demo" => demo = true,
             "--learn" => learn = true,

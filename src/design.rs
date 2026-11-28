@@ -1,11 +1,14 @@
 //! A rover's wiring: its parts, where they sit on the bench, and the wires
 //! between them. Saved as a plain text file anyone can read and edit.
 
+use crate::hull::Hull;
 use crate::parts::{self, BOX_H, BOX_W, Category, Kind, Mount};
 
 pub const BENCH_W: i32 = 150;
 pub const BENCH_H: i32 = 60;
 pub const FORMAT: &str = "icewire rover 1";
+/// The format line of a rover file that carries its hull.
+pub const FORMAT_HULL: &str = "icewire rover 2";
 /// The first line of a Lua rover file.
 pub const LUA_HEADER: &str = "-- Icewire rover:";
 /// The format line of a bot rover file.
@@ -81,6 +84,8 @@ pub struct Design {
     pub lua: Option<String>,
     /// A bot rover: an outside program on the line protocol.
     pub bot: Option<BotSpec>,
+    /// Its body as built; None means made from its parts (`look`).
+    pub hull: Option<Hull>,
 }
 
 /// How to start a bot: its command line, and the folder it starts in.
@@ -93,7 +98,7 @@ pub struct BotSpec {
 impl Design {
     /// A bare Mule: just its drive, waiting for wiring.
     pub fn blank(name: &str) -> Design {
-        let mut d = Design { name: name.to_string(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: None };
+        let mut d = Design { name: name.to_string(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: None, hull: None };
         let _ = d.add(Kind::TrackLeft, 60, 2);
         let _ = d.add(Kind::TrackRight, 60, 8);
         let _ = d.add(Kind::Gyro, 60, 14);
@@ -104,7 +109,17 @@ impl Design {
     /// `-- Icewire rover: Sleet`, else from `fallback`.
     pub fn from_lua(script: &str, fallback: &str) -> Design {
         let name = script.lines().next().and_then(|l| l.strip_prefix(LUA_HEADER)).map(|n| clean_name(n.trim())).unwrap_or_else(|| clean_name(fallback));
-        Design { name, parts: Vec::new(), wires: Vec::new(), lua: Some(script.to_string()), bot: None }
+        Design { name, parts: Vec::new(), wires: Vec::new(), lua: Some(script.to_string()), bot: None, hull: None }
+    }
+
+    /// A bot rover from its name and how to start it.
+    pub fn with_bot(name: &str, spec: BotSpec) -> Design {
+        Design { name: name.to_string(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: Some(spec), hull: None }
+    }
+
+    /// Its body: the hull as built, or one made from its parts.
+    pub fn look(&self) -> Hull {
+        self.hull.clone().unwrap_or_else(|| Hull::auto(self))
     }
 
     /// A bot rover from its `.bot` file; `dir` is where its command runs.
@@ -134,7 +149,7 @@ impl Design {
             return Err(format!("not a bot file (no \"{BOT_FORMAT}\" line)"));
         }
         let command = command.filter(|c| !c.is_empty()).ok_or("no \"run\" line saying how to start the bot")?;
-        Ok(Design { name, parts: Vec::new(), wires: Vec::new(), lua: None, bot: Some(BotSpec { command, dir }) })
+        Ok(Design::with_bot(&name, BotSpec { command, dir }))
     }
 
     /// A bot rover's file.
@@ -257,7 +272,12 @@ impl Design {
         s.push_str("# An Icewire rover. One part or wire per line; edit freely.\n");
         s.push_str("# part <id> <kind> at <x> <y> [mount <side>] [mode <mode>] [value <n>]\n");
         s.push_str("# wire <from id> to <to id> <input>\n");
-        s.push_str(FORMAT);
+        if self.hull.is_some() {
+            s.push_str("# paint <colour> <x0> <y0> <x1> <y1>, piece <name> at <x> <y> [face <side>] [mirror] [part <id>]\n");
+            s.push_str(FORMAT_HULL);
+        } else {
+            s.push_str(FORMAT);
+        }
         s.push('\n');
         s.push_str(&format!("name {}\n", self.name));
         for p in &self.parts {
@@ -277,11 +297,17 @@ impl Design {
             let port = self.part(w.to).map(|p| p.kind.inputs()[w.port]).unwrap_or("in");
             s.push_str(&format!("wire {} to {} {}\n", w.from, w.to, port));
         }
+        if let Some(h) = &self.hull {
+            for line in h.to_lines() {
+                s.push_str(&line);
+                s.push('\n');
+            }
+        }
         s
     }
 
     pub fn from_text(text: &str) -> Result<Design, String> {
-        let mut d = Design { name: "Unnamed".into(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: None };
+        let mut d = Design { name: "Unnamed".into(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: None, hull: None };
         let mut seen_header = false;
         let mut wires = Vec::new();
         for (n, line) in text.lines().enumerate() {
@@ -291,7 +317,7 @@ impl Design {
                 continue;
             }
             if line.starts_with("icewire rover") {
-                if line != FORMAT {
+                if line != FORMAT && line != FORMAT_HULL {
                     return Err(err("made by a newer Icewire"));
                 }
                 seen_header = true;
@@ -337,6 +363,9 @@ impl Design {
                     let to: u32 = w[3].parse().map_err(|_| err("bad wire target"))?;
                     wires.push((n + 1, from, to, w[4].to_string()));
                 }
+                "piece" | "paint" => {
+                    d.hull.get_or_insert_with(Hull::default).read_line(&w).map_err(|e| err(&e))?;
+                }
                 other => return Err(err(&format!("unknown line {other}"))),
             }
         }
@@ -347,6 +376,18 @@ impl Design {
             let p = d.part(to).ok_or(format!("line {line}: no part {to}"))?;
             let port = p.kind.inputs().iter().position(|i| *i == port).ok_or(format!("line {line}: the {} has no input {port}", p.kind.name()))?;
             d.connect(from, to, port).map_err(|e| format!("line {line}: {e}"))?;
+        }
+        if let Some(h) = &d.hull {
+            for p in &h.pieces {
+                let Some(id) = p.part else { continue };
+                let part = d.part(id).ok_or(format!("a {} piece is the body of part {id}, which is not there", p.key))?;
+                if !p.piece().body_of.contains(&part.kind) {
+                    return Err(format!("a {} piece cannot be the body of a {}", p.key, part.kind.name().to_lowercase()));
+                }
+                if h.pieces.iter().filter(|q| q.part == Some(id)).count() > 1 {
+                    return Err(format!("part {id} has two pieces"));
+                }
+            }
         }
         Ok(d)
     }

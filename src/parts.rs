@@ -191,6 +191,11 @@ impl Kind {
         }
     }
 
+    /// Does this part need a piece on the hull? Everything but logic.
+    pub fn needs_body(self) -> bool {
+        self.category() != Category::Logic
+    }
+
     pub fn inputs(self) -> &'static [&'static str] {
         match self {
             Kind::And | Kind::Or | Kind::Compare => &["a", "b"],

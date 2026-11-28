@@ -599,7 +599,7 @@ impl App {
             KeyCode::Char('n') => self.popup = Some(Popup::Name { buf: String::new(), new: true }),
             KeyCode::Char('b') | KeyCode::Char('B') => {
                 let script = crate::tournament::examples().map(|e| e.join("dodger.py")).map(|p| format!("python3 \"{}\"", p.display())).unwrap_or_else(|| "python3 dodger.py".into());
-                let d = Design { name: "Dodger".into(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: Some(design::BotSpec { command: script, dir: store::rovers_dir() }) };
+                let d = Design::with_bot("Dodger", design::BotSpec { command: script, dir: store::rovers_dir() });
                 if !self.quiet() {
                     let stem = store::save(&d, None);
                     self.garage = store::garage();

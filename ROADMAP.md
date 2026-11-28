@@ -123,6 +123,34 @@ Every version ends with a report saying what to try first.
   geometrically with each wire ending on its input's row. Long chains wrap
   into bands; a rover too big to arrange is left as it is. u undoes it.
 
+## 0.6.0: rovers built from pieces (planned 2026-11-28)
+
+The design is `LOOKS.md`: a detailed glyph editor built from a library of
+pieces, a small Braille arena version made from the same pieces, and the
+build changing how the rover drives.
+
+- [ ] **Pieces and the hull.** A library of ready-made pieces, each with
+      its editor drawing (a stamp of glyphs, facing up), its outline for the
+      arena, the glyph it keeps there if any, and its twin when it has a
+      side. A rover's hull is the pieces placed on a plate plus paint, in
+      the `.rover` file. A rover with no hull gets one made from its parts,
+      symmetric, so the built-in rovers look like themselves and drive as
+      before.
+- [ ] **The arena drawn from the pieces.** Zoomed in (4x today) with a
+      camera that follows and scrolls, a marker for a rover off screen,
+      z to zoom out; rovers in Braille at any angle with paint under the
+      lines and their key pieces as glyphs.
+- [ ] **The hull editor.** The detailed plate beside the bench when the
+      terminal is wide enough, else a second tab; pick, place, move and
+      mirror pieces, paint, swap a part's piece for another of the same
+      kind; a part that needs a body is placed on the hull before the rover
+      runs, and where it sits is its mount.
+- [ ] **The build drives the rover.** Mass, inertia, centre of mass,
+      track types and spacing; a plain symmetric Mule drives as today and
+      the balance pins and the lesson are rerun against it.
+- [ ] **Alive and testable.** Pieces lit as their parts work, a live
+      readout of mass, speed, turning and pull, and a test pad.
+
 ## 1.0.0
 
 Waits on David playing it.

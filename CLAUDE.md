@@ -145,7 +145,11 @@ Sprocket, Kettle, Nightjar, Comet and Sleet), `brain` (evaluates the wiring each
 last tick), `sim` (tile arena, disc rovers, 60 Hz fixed-step physics,
 sensors, the rules), `geom` (our own sin, cos, atan2, so runs are bit for
 bit the same everywhere), `route` (A* wire routing on the bench),
-`challenge` (the seven challenges and their par times or, in battles,
+`hull` (the rover's body: the piece library, each piece a stamp of glyphs
+facing up with its twin made by mirroring, pieces placed on a 39x26 plate
+plus paint, the `piece`/`paint` lines of an `icewire rover 2` file, and
+`Hull::auto`, a symmetric body made from the parts for rovers without one;
+`icewire --look` prints it; design in `LOOKS.md`), `challenge` (the seven challenges and their par times or, in battles,
 charge to keep), `campaign` (the league's seven nights and their
 scenes, progress in `league.txt`), `store` (state
 folder; `None` in tests), `app` (screens and keys), `ui` (drawing),

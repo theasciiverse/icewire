@@ -427,7 +427,7 @@ mod tests {
         }
 
         fn bot(name: &str, command: &str, dir: PathBuf) -> Design {
-            Design { name: name.into(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: Some(BotSpec { command: command.into(), dir: Some(dir) }) }
+            Design::with_bot(name, BotSpec { command: command.into(), dir: Some(dir) })
         }
 
         /// A throwaway folder for a test's scripts (never the state folder).

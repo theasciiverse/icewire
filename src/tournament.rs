@@ -57,7 +57,7 @@ pub fn entrant(arg: &str) -> Result<Design, String> {
     };
     if let Some((name, cmd)) = example {
         let dir = examples().ok_or(format!("cannot find the examples folder for {name}"))?;
-        return Ok(Design { name: name.into(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: Some(BotSpec { command: cmd.into(), dir: Some(dir) }) });
+        return Ok(Design::with_bot(name, BotSpec { command: cmd.into(), dir: Some(dir) }));
     }
     let path = Path::new(arg);
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -75,7 +75,7 @@ pub fn entrant(arg: &str) -> Result<Design, String> {
             let words = crate::bot::words(arg);
             let first = words.iter().find(|w| w.contains('.') || w.contains('/')).or(words.first()).cloned().unwrap_or_default();
             let name = Path::new(&first).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or(first);
-            Ok(Design { name: design::clean_name(&name), parts: Vec::new(), wires: Vec::new(), lua: None, bot: Some(BotSpec { command: arg.into(), dir: None }) })
+            Ok(Design::with_bot(&design::clean_name(&name), BotSpec { command: arg.into(), dir: None }))
         }
     }
 }
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn bots_and_wired_rovers_meet() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples");
-        let shellby = Design { name: "Shellby".into(), parts: Vec::new(), wires: Vec::new(), lua: None, bot: Some(BotSpec { command: "sh shellby.sh".into(), dir: Some(dir) }) };
+        let shellby = Design::with_bot("Shellby", BotSpec { command: "sh shellby.sh".into(), dir: Some(dir) });
         let (_, how, _, replay) = play(challenge::by_id("boiler-room").unwrap(), shellby, entrant("sprocket").unwrap(), crate::sim::BOT_TIMEOUT);
         assert!(replay.contains("rover 0 Shellby"), "{how}");
     }

@@ -230,6 +230,7 @@ icewire --learn              watch and learn: a rover wired step by step
 icewire --demo               a short tour; nothing is saved
 icewire --tournament ...     rovers and bots fight headless (--help for more)
 icewire --replay FILE        watch a saved match
+icewire --look ROVER         print a rover's hull: a rover file or a built-in name
 ```
 
 ## Building
