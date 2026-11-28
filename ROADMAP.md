@@ -161,7 +161,11 @@ build changing how the rover drives.
 Also in 0.6.0: replays keep each rover's body; a Lua rover with a hull
 of its own may use only what the hull carries; the garage shows each
 rover in its body; hits scorch the paint; a lens, a radar mast and a
-cupola to swap to.
+cupola to swap to; drawing on the plate by hand (g) and paint schemes
+(s); three chassis, the Mule, the narrow light Skiff and the wide heavy
+Hauler, each its own size, weight and track spacing (c in the hull);
+the hull lit beside the live wiring during a run; and a beat in Watch
+and learn that shows the rover's body.
 
 ## 1.0.0
 

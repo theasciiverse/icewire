@@ -403,18 +403,19 @@ impl Sim {
     /// rover or ring edge, at most `max`.
     fn cast(&self, i: usize, a: f64, max: f64) -> f64 {
         let r = &self.rovers[i].rover;
+        let own = self.rovers[i].build.radius;
         let (dx, dy) = dir(a);
-        let reach = max + RADIUS;
+        let reach = max + own;
         let mut t = self.arena.ray_tiles(r.x, r.y, dx, dy, reach);
-        for (j, o) in self.rovers.iter().enumerate() {
-            let o = &o.rover;
+        for (j, oe) in self.rovers.iter().enumerate() {
+            let o = &oe.rover;
             if j == i || o.fell.is_some() {
                 continue;
             }
             // ray against a disc
             let (fx, fy) = (r.x - o.x, r.y - o.y);
             let b = fx * dx + fy * dy;
-            let c = fx * fx + fy * fy - RADIUS * RADIUS;
+            let c = fx * fx + fy * fy - oe.build.radius * oe.build.radius;
             let disc = b * b - c;
             if disc >= 0.0 {
                 let hit = -b - disc.sqrt();
@@ -435,7 +436,7 @@ impl Sim {
                 }
             }
         }
-        (t - RADIUS).clamp(0.0, max)
+        (t - own).clamp(0.0, max)
     }
 
     fn beam(&mut self, i: usize, a: f64, len: f64) {
@@ -443,8 +444,9 @@ impl Sim {
             return;
         }
         let r = &self.rovers[0].rover;
+        let rad = self.rovers[0].build.radius;
         let (dx, dy) = dir(a);
-        self.beams.push(Beam { x0: r.x + dx * RADIUS, y0: r.y + dy * RADIUS, x1: r.x + dx * (RADIUS + len), y1: r.y + dy * (RADIUS + len) });
+        self.beams.push(Beam { x0: r.x + dx * rad, y0: r.y + dy * rad, x1: r.x + dx * (rad + len), y1: r.y + dy * (rad + len) });
     }
 
     /// Reads sensor part `p` of rover `i`.
@@ -566,7 +568,7 @@ impl Sim {
     /// Weapons: fire what was asked for, then move what is in the air.
     fn weapons(&mut self) {
         for (i, e) in self.rovers.iter_mut().enumerate() {
-            let (gun_x, lob_x) = (e.build.gun_x, e.build.lob_x);
+            let (gun_x, lob_x, rad) = (e.build.gun_x, e.build.lob_x, e.build.radius);
             let r = &mut e.rover;
             r.reload_pellet = r.reload_pellet.saturating_sub(1);
             r.reload_lob = r.reload_lob.saturating_sub(1);
@@ -578,7 +580,7 @@ impl Sim {
             let (rx, ry) = (-fy, fx);
             if r.drive.fire && r.reload_pellet == 0 {
                 r.reload_pellet = PELLET_RELOAD;
-                let nose = RADIUS + 0.05;
+                let nose = rad + 0.05;
                 let (ox, oy) = if gun_x != 0.0 { (rx * gun_x, ry * gun_x) } else { (0.0, 0.0) };
                 self.pellets.push(Pellet { x: r.x + fx * nose + ox, y: r.y + fy * nose + oy, vx: fx * PELLET_SPEED + r.vx, vy: fy * PELLET_SPEED + r.vy, owner: i, flown: 0.0 });
                 if gun_x != 0.0 {
@@ -610,7 +612,8 @@ impl Sim {
             if !gone {
                 let hit = (0..self.rovers.len()).find(|&j| {
                     let r = &self.rovers[j].rover;
-                    j != owner && r.fell.is_none() && (r.x - px).powi(2) + (r.y - py).powi(2) < RADIUS * RADIUS
+                    let rad = self.rovers[j].build.radius;
+                    j != owner && r.fell.is_none() && (r.x - px).powi(2) + (r.y - py).powi(2) < rad * rad
                 });
                 if let Some(j) = hit {
                     gone = true;
@@ -646,13 +649,14 @@ impl Sim {
             self.splashes.push((l.x1, l.y1, self.tick, true));
             for j in 0..self.rovers.len() {
                 let light = self.rovers[j].build.light;
+                let rad = self.rovers[j].build.radius;
                 let r = &mut self.rovers[j].rover;
                 if r.fell.is_some() {
                     continue;
                 }
                 let (dx, dy) = (r.x - l.x1, r.y - l.y1);
                 let d = (dx * dx + dy * dy).sqrt();
-                if d < LOB_SPLASH + RADIUS {
+                if d < LOB_SPLASH + rad {
                     let (ux, uy) = if d > 1e-9 { (dx / d, dy / d) } else { (0.0, 0.0) };
                     r.vx += ux * LOB_PUSH * light;
                     r.vy += uy * LOB_PUSH * light;
@@ -773,14 +777,17 @@ impl Sim {
                 let (a, b) = self.rovers.split_at_mut(j);
                 // a shove splits by mass: the heavier gives less
                 let (ma, mb) = (a[i].build.mass, b[0].build.mass);
+                let (ra, rb) = (a[i].build.radius, b[0].build.radius);
+                // touching distance; for equal discs exactly as it always was
+                let (reach, reach2) = if ra == rb { (2.0 * ra, 4.0 * ra * ra) } else { (ra + rb, (ra + rb) * (ra + rb)) };
                 let (wa, wb) = (2.0 * mb / (ma + mb), 2.0 * ma / (ma + mb));
                 let (a, b) = (&mut a[i].rover, &mut b[0].rover);
                 let (dx, dy) = (a.x - b.x, a.y - b.y);
                 let d2 = dx * dx + dy * dy;
-                if d2 < 4.0 * RADIUS * RADIUS && d2 > 0.0 {
+                if d2 < reach2 && d2 > 0.0 {
                     let d = d2.sqrt();
                     let (nx, ny) = (dx / d, dy / d);
-                    let push = (2.0 * RADIUS - d) / 2.0;
+                    let push = (reach - d) / 2.0;
                     a.x += nx * push * wa;
                     a.y += ny * push * wa;
                     b.x -= nx * push * wb;
@@ -800,13 +807,14 @@ impl Sim {
         }
         // 4. walls push rovers
         for e in self.rovers.iter_mut() {
+            let rad = e.build.radius;
             let r = &mut e.rover;
             if r.fell.is_some() {
                 continue;
             }
             for _ in 0..2 {
-                for ty in (r.y - RADIUS).floor() as i32..=(r.y + RADIUS).floor() as i32 {
-                    for tx in (r.x - RADIUS).floor() as i32..=(r.x + RADIUS).floor() as i32 {
+                for ty in (r.y - rad).floor() as i32..=(r.y + rad).floor() as i32 {
+                    for tx in (r.x - rad).floor() as i32..=(r.x + rad).floor() as i32 {
                         if !self.arena.solid(tx, ty) {
                             continue;
                         }
@@ -814,7 +822,7 @@ impl Sim {
                         let py = r.y.clamp(ty as f64, ty as f64 + 1.0);
                         let (dx, dy) = (r.x - px, r.y - py);
                         let d2 = dx * dx + dy * dy;
-                        if d2 >= RADIUS * RADIUS {
+                        if d2 >= rad * rad {
                             continue;
                         }
                         let (nx, ny, d) = if d2 > 0.0 {
@@ -825,8 +833,8 @@ impl Sim {
                             let s = r.speed().max(1e-9);
                             (-r.vx / s, -r.vy / s, 0.0)
                         };
-                        r.x += nx * (RADIUS - d);
-                        r.y += ny * (RADIUS - d);
+                        r.x += nx * (rad - d);
+                        r.y += ny * (rad - d);
                         let vn = r.vx * nx + r.vy * ny;
                         if vn < 0.0 {
                             r.vx -= (1.0 + BOUNCE) * vn * nx;

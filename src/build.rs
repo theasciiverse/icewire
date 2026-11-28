@@ -242,6 +242,7 @@ impl App {
             }
             KeyCode::Char('M') => self.mirror_copy(),
             KeyCode::Char('v') => self.swap_piece(),
+            KeyCode::Char('c') => self.next_chassis(),
             KeyCode::Char('x') | KeyCode::Delete | KeyCode::Backspace => self.remove_piece(),
             KeyCode::Char('g') => {
                 self.hull.ink = Some((0, COLOURS.iter().position(|c| *c == Colour::White).unwrap_or(0)));
@@ -428,6 +429,21 @@ impl App {
         if let Some(c) = &mut self.hull.carry {
             c.piece.mirror = !c.piece.mirror;
         }
+    }
+
+    /// c: the next chassis (Mule, Skiff, Hauler), everything carried over
+    /// that still fits.
+    fn next_chassis(&mut self) {
+        let cur = self.design.look().chassis().name;
+        let i = hull::CHASSIS_KINDS.iter().position(|c| c.name == cur).unwrap_or(0);
+        let next = &hull::CHASSIS_KINDS[(i + 1) % hull::CHASSIS_KINDS.len()];
+        self.checkpoint();
+        let d = self.design.clone();
+        self.hull_mut().set_chassis(next, &d);
+        self.changed();
+        let waiting = self.design.unplaced().len();
+        let more = if waiting > 0 { format!("; {waiting} part(s) found no room and wait for a body (a)") } else { String::new() };
+        self.say(format!("{}: {}{more}", next.name, next.blurb));
     }
 
     /// v: the piece under the cursor swapped for the next piece that can be
@@ -773,5 +789,45 @@ mod ink_tests {
         // the marks survive the rover file
         let back = Design::from_text(&app.design.to_text()).unwrap();
         assert_eq!(back.hull.unwrap().marks, h.marks);
+    }
+}
+
+#[cfg(test)]
+mod chassis_tests {
+    use crate::app::{App, Screen};
+    use crate::design::{self, Design};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+    #[test]
+    fn c_cycles_the_chassis_and_the_build_follows() {
+        let mut app = App::new(false);
+        app.design = Design::from_text(design::NIGHTJAR).unwrap();
+        app.relayout();
+        app.screen = Screen::Bench;
+        let key = |app: &mut App, c: KeyCode| app.key(KeyEvent::new_with_kind(c, KeyModifiers::NONE, KeyEventKind::Press));
+        let build = |app: &App| crate::chassis::Build::of(&app.design.look(), &app.design);
+        key(&mut app, KeyCode::Char('b'));
+        let mule = build(&app);
+        key(&mut app, KeyCode::Char('c'));
+        let skiff = build(&app);
+        assert_eq!(skiff.chassis, "Skiff", "{:?}", app.msg);
+        assert!(skiff.mass < mule.mass && skiff.radius < mule.radius);
+        assert!(skiff.spin() > mule.spin(), "narrow tracks spin quicker");
+        key(&mut app, KeyCode::Char('c'));
+        let hauler = build(&app);
+        assert_eq!(hauler.chassis, "Hauler");
+        assert!(hauler.mass > mule.mass && hauler.radius > mule.radius && hauler.spin() < mule.spin());
+        // every part still has a body on the roomy hauler, and nothing overlaps
+        assert!(app.design.unplaced().is_empty(), "{:?}", app.design.unplaced());
+        let h = app.design.hull.clone().unwrap();
+        for (i, p) in h.pieces.iter().enumerate() {
+            assert!(h.fits(p, Some(i)), "{} overlaps", p.key);
+        }
+        key(&mut app, KeyCode::Char('c'));
+        assert_eq!(build(&app).chassis, "Mule", "and round again");
+        // it runs, and a skiff's hull survives the file
+        key(&mut app, KeyCode::Char('c'));
+        let back = Design::from_text(&app.design.to_text()).unwrap();
+        assert_eq!(back.look().chassis().name, "Skiff");
     }
 }

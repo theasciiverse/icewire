@@ -125,6 +125,7 @@ it; then it is yours, and a part you add asks to be placed.
 | Enter | pick up a piece, and put it down |
 | m, M | mirror it; a mirrored copy on the other side |
 | v | swap a part's body for another of the same kind |
+| c | the chassis: Mule, Skiff (narrow, light, quick, small to hit, short of room) or Hauler (wide, heavy, steady, room to spare, easy to hit) |
 | x | take a piece off |
 | p | paint: Space brush, Enter dab, f fill, s a scheme (stripes, band, chequer, camouflage), [ ] colour, i pick a colour |
 | g | draw by hand: type a name, a number or art on the plate; Tab and Enter for glyphs hard to type |

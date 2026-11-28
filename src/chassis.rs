@@ -13,9 +13,9 @@ use crate::design::Design;
 use crate::hull::{self, CELL_M, Hull, MID_X, MID_Y, ROW_M};
 use crate::parts::Kind;
 
-/// The Mule's plate, everything on it that weighs nothing, and its frame.
+/// The Mule's frame, the reference: its mass and turning inertia. Other
+/// chassis carry their own (hull::CHASSIS_KINDS).
 const CHASSIS: f64 = 20.0;
-/// The chassis's own turning inertia, about its middle.
 const CHASSIS_INERTIA: f64 = 1.0;
 /// How hard an off-centre mass pulls: radians a second of turn per metre
 /// of offset at full power forwards.
@@ -94,13 +94,17 @@ pub struct Build {
     /// How far the guns sit right of the middle, metres.
     pub gun_x: f64,
     pub lob_x: f64,
+    /// The disc it collides as, metres (the chassis's).
+    pub radius: f64,
+    /// Which chassis.
+    pub chassis: &'static str,
 }
 
 /// The reference: what a rover with no hull at all drives like.
 #[cfg(test)]
 pub fn reference() -> Build {
     let tread = Fitted { track: TREADS, lever: 1.0 };
-    Build { mass: CHASSIS + 2.0 * mass_of("tread"), light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: Some(tread), right: Some(Fitted { lever: -1.0, ..tread }), gun_x: 0.0, lob_x: 0.0 }
+    Build { mass: CHASSIS + 2.0 * mass_of("tread"), light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: Some(tread), right: Some(Fitted { lever: -1.0, ..tread }), gun_x: 0.0, lob_x: 0.0, radius: crate::sim::RADIUS, chassis: "Mule" }
 }
 
 /// A piece's middle in the rover's own metres (x right, y forward).
@@ -116,11 +120,12 @@ impl Build {
         // exactly the same bits
         let tread_i = mass_of("tread") * (HALF_SPAN * HALF_SPAN + 0.0 * 0.0);
         let reference_inertia = CHASSIS_INERTIA + tread_i + tread_i;
-        let mut mass = CHASSIS;
-        let mut inertia = CHASSIS_INERTIA;
+        let c = h.chassis();
+        let mut mass = c.mass;
+        let mut inertia = c.inertia;
         let mut moment = 0.0;
         let mut moment_y = 0.0;
-        let mut b = Build { mass: 0.0, light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: None, right: None, gun_x: 0.0, lob_x: 0.0 };
+        let mut b = Build { mass: 0.0, light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: None, right: None, gun_x: 0.0, lob_x: 0.0, radius: c.radius, chassis: c.name };
         // the tracks: by the part a tread is the body of, else (Lua and bot
         // rovers) by which side it is on
         let mut treads: Vec<(&hull::Placed, Track, f64)> = h.pieces.iter().filter_map(|p| track_of(p.key).map(|t| (p, t, middle(p).0))).collect();

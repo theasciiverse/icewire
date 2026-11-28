@@ -151,6 +151,10 @@ bit the same everywhere), `route` (A* wire routing on the bench),
 facing up with its twin made by mirroring, pieces placed on a 39x26 plate
 plus paint, the `piece`/`paint` lines of an `icewire rover 2` file, and
 `Hull::auto`, a symmetric body made from the parts for rovers without one;
+three chassis (Mule, Skiff, Hauler: `CHASSIS_KINDS`, a chassis is its
+base piece, with its own radius, mass and track spots; placement spots
+are worked out from the base's edges and give the Mule exactly the spots
+it always had); hand-drawn marks; paint schemes;
 `icewire --look` prints it; design in `LOOKS.md`), `build` (the hull editor: the plate beside the bench or as a tab, b
 flips; pick, place, mirror, swap, paint; a body's side is its part's
 mount; parts added to a built hull ask to be placed, and a part without

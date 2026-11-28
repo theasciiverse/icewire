@@ -566,6 +566,7 @@ THE HULL
   Enter           pick up the piece under the cursor; Enter again puts it down (green fits, red does not)
   m               mirror it            M   a mirrored copy on the other side
   v               swap a part's body for another kind (treads, wheels, skis)
+  c               the chassis: the Mule, the Skiff (narrow and light, quick to turn, small to hit, short of room) or the Hauler (wide and heavy, steady, room to spare, easy to hit)
   x               take a piece off     Tab jump from piece to piece
   p               paint: Space brush up and down, Enter one cell, f fill, s a scheme for the whole hull (stripes, a band, chequer, camouflage), [ ] colour, i pick the colour under the cursor, p done
   g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done
@@ -806,7 +807,7 @@ fn hull_keys(app: &App) -> &'static [(&'static str, &'static str)] {
     } else if app.hull.carry.is_some() {
         &[("arrows", "move it"), ("Enter", "put down"), ("m", "mirror"), ("Esc", "drop")]
     } else {
-        &[("a", "add"), ("Enter", "pick up"), ("m", "mirror"), ("M", "copy across"), ("v", "swap"), ("x", "take off"), ("p", "paint"), ("g", "draw"), ("u", "undo"), ("b", "wiring"), ("r", "RUN")]
+        &[("a", "add"), ("Enter", "pick up"), ("m", "mirror"), ("M", "copy"), ("v", "swap"), ("c", "chassis"), ("x", "off"), ("p", "paint"), ("g", "draw"), ("u", "undo"), ("b", "wiring"), ("r", "RUN")]
     }
 }
 
@@ -1056,6 +1057,8 @@ fn hull_side(f: &mut Frame, app: &App, area: Rect) {
     let (top, to1) = b.speed();
     let dim = Style::default().fg(DIM);
     l.push(Line::from(Span::styled("How it drives", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
+    let ch = look.chassis();
+    l.push(Line::from(vec![Span::styled("Chassis   ", dim), Span::raw(format!("{} ", ch.name)), Span::styled(format!("({:.2} m across; c changes it)", ch.radius * 2.0), dim)]));
     l.push(Line::from(vec![Span::styled("Mass      ", dim), Span::raw(format!("{:.1}", b.mass)), Span::styled(" (a bare Mule 24)", dim)]));
     l.push(Line::from(vec![Span::styled("Top speed ", dim), Span::raw(format!("{top:.1} m/s"))]));
     l.push(Line::from(vec![Span::styled("To 1 m/s  ", dim), Span::raw(if to1.is_finite() { format!("{to1:.2} s") } else { "never".to_string() })]));
@@ -2203,6 +2206,26 @@ mod tests {
             l.tick();
         }
         std::fs::write(format!("{dir}/lesson-body.ansi"), screen_ansi(&mut l, 100, 30)).unwrap();
+        // the three chassis, in the hull and in the arena
+        for (n, c) in crate::hull::CHASSIS_KINDS.iter().enumerate() {
+            let mut a = App::new(false);
+            let mut d = crate::design::Design::from_text(crate::design::NIGHTJAR).unwrap();
+            let mut h = d.look();
+            h.set_chassis(c, &d);
+            d.hull = Some(h);
+            a.design = d;
+            a.relayout();
+            a.screen = Screen::Bench;
+            a.hull.focus = true;
+            std::fs::write(format!("{dir}/chassis-{n}-hull.ansi"), screen_ansi(&mut a, 100, 30)).unwrap();
+            a.hull.focus = false;
+            a.ch = challenge::by_id("dome").unwrap();
+            a.run();
+            for _ in 0..80 {
+                a.tick();
+            }
+            std::fs::write(format!("{dir}/chassis-{n}-arena.ansi"), screen_ansi(&mut a, 100, 30)).unwrap();
+        }
         // the garage: a turning rover at 100x30, its plate at 120x45
         app.garage = [crate::design::NIGHTJAR, crate::design::KETTLE, crate::design::COMET]
             .iter()

@@ -13,6 +13,31 @@ use crate::parts::{Kind, Mount};
 /// Plate size in cells.
 pub const PLATE_W: i32 = 39;
 pub const PLATE_H: i32 = 26;
+/// A kind of chassis: its base piece and where it and the tracks sit,
+/// and how big and heavy it is. The Mule is the reference every other
+/// number is measured against.
+pub struct Chassis {
+    pub name: &'static str,
+    /// Its base piece's key.
+    pub base: &'static str,
+    /// Where the base piece sits (top left).
+    pub at: (i32, i32),
+    /// Where its left and right tracks sit (top left).
+    pub tracks: [(i32, i32); 2],
+    /// The disc it collides as, metres.
+    pub radius: f64,
+    /// The frame's own mass and turning inertia.
+    pub mass: f64,
+    pub inertia: f64,
+    pub blurb: &'static str,
+}
+
+pub static CHASSIS_KINDS: [Chassis; 3] = [
+    Chassis { name: "Mule", base: "hull", at: (8, 6), tracks: [(3, 5), (31, 5)], radius: crate::sim::RADIUS, mass: 20.0, inertia: 1.0, blurb: "the station's work rover: room for most things" },
+    Chassis { name: "Skiff", base: "hull-skiff", at: (12, 7), tracks: [(7, 5), (27, 5)], radius: 0.29, mass: 13.0, inertia: 0.6, blurb: "narrow and light: quick to turn, small to hit, short of room" },
+    Chassis { name: "Hauler", base: "hull-hauler", at: (5, 4), tracks: [(0, 5), (34, 5)], radius: 0.42, mass: 30.0, inertia: 1.8, blurb: "wide and heavy: steady, hard to shove, room to spare, easy to hit" },
+];
+
 /// The rover's middle on the plate: the centre of column 19, between rows
 /// 12 and 13. The treads span columns 3 to 35 and rows 5 to 20.
 pub const MID_X: f64 = 19.5;
@@ -244,6 +269,60 @@ pub static LIBRARY: &[Piece] = &[
             "│.....................│",
             "│·...................·│",
             "╰─────────────────────╯",
+        ]],
+        base: true,
+        arena: Arena::Outline,
+    },
+    Piece {
+        key: "hull-skiff",
+        name: "Skiff hull",
+        body_of: &[],
+        ink: Ink::Hull,
+        accent: Some(("·", Ink::Rivet)),
+        stamps: &[&[
+            "....╭─────╮....",
+            "..╭─╯.....╰─╮..",
+            "╭─╯.........╰─╮",
+            "│·...........·│",
+            "│.............│",
+            "│.............│",
+            "│.............│",
+            "│.............│",
+            "│.............│",
+            "│.............│",
+            "│.............│",
+            "│·...........·│",
+            "╰─────────────╯",
+        ]],
+        base: true,
+        arena: Arena::Outline,
+    },
+    Piece {
+        key: "hull-hauler",
+        name: "Hauler hull",
+        body_of: &[],
+        ink: Ink::Hull,
+        accent: Some(("·", Ink::Rivet)),
+        stamps: &[&[
+            "╔═══════════════════════════╗",
+            "║·.........................·║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║...........................║",
+            "║·.........................·║",
+            "╚═══════════════════════════╝",
         ]],
         base: true,
         arena: Arena::Outline,
@@ -790,10 +869,10 @@ impl Hull {
     /// Paints the hull plate in scheme `n` of SCHEMES, in colours a and b.
     pub fn scheme(&mut self, n: usize, a: Colour, b: Colour) {
         let mut g = self.paint_grid();
-        let (x0, y0, x1, y1) = (8, 6, 30, 20);
+        let (x0, y0, x1, _) = base_rect(self.chassis());
         let mid = (x0 + x1) / 2;
-        for y in y0..=y1 {
-            for x in x0..=x1 {
+        for (y, from, to) in self.base_spans() {
+            for x in from..=to {
                 let second = match n % SCHEMES.len() {
                     0 => false,
                     1 => (mid - 1..=mid + 1).contains(&x),
@@ -916,21 +995,31 @@ impl Hull {
     /// symmetric where the parts are. Painted in a colour of its own.
     pub fn auto(d: &Design) -> Hull {
         let mut h = Hull::default();
+        let c = &CHASSIS_KINDS[0];
         let (colour, stripe) = auto_colours(&d.name);
-        h.paint.push(Paint { colour, x0: 8, y0: 6, x1: 30, y1: 20 });
-        if let Some(c) = stripe {
-            h.paint.push(Paint { colour: c, x0: 18, y0: 6, x1: 20, y1: 20 });
+        let (_, y0, _, y1) = base_rect(c);
+        let mut g = vec![None; (PLATE_W * PLATE_H) as usize];
+        for (y, a, b) in base_spans(c) {
+            for x in a..=b {
+                g[(y * PLATE_W + x) as usize] = Some(colour);
+            }
+            if let Some(sc) = stripe {
+                for x in 18..=20 {
+                    g[(y * PLATE_W + x) as usize] = Some(sc);
+                }
+            }
         }
-        h.pieces.push(Placed { key: "hull", x: 8, y: 6, face: Face::N, mirror: false, part: None });
+        h.set_paint_grid(&g);
+        h.pieces.push(Placed { key: c.base, x: c.at.0, y: c.at.1, face: Face::N, mirror: false, part: None });
         // lights on the hull's edge, so every rover shows which way it faces
-        for (key, y) in [("headlight", 6), ("taillight", 19)] {
+        for (key, y) in [("headlight", y0), ("taillight", y1 - 1)] {
             for x in [13, 23] {
                 h.pieces.push(Placed { key, x, y, face: Face::N, mirror: false, part: None });
             }
         }
         let id_of = |k: Kind| d.parts.iter().find(|p| p.kind == k).map(|p| p.id);
-        h.pieces.push(Placed { key: "tread", x: 3, y: 5, face: Face::N, mirror: false, part: id_of(Kind::TrackLeft) });
-        h.pieces.push(Placed { key: "tread", x: 31, y: 5, face: Face::N, mirror: true, part: id_of(Kind::TrackRight) });
+        h.pieces.push(Placed { key: "tread", x: c.tracks[0].0, y: c.tracks[0].1, face: Face::N, mirror: false, part: id_of(Kind::TrackLeft) });
+        h.pieces.push(Placed { key: "tread", x: c.tracks[1].0, y: c.tracks[1].1, face: Face::N, mirror: true, part: id_of(Kind::TrackRight) });
         // the order things are placed in: weapons first, then sensors on
         // the edges, then what sits inside
         let mut order: Vec<&crate::design::Part> = d.parts.iter().filter(|p| p.kind.needs_body() && !matches!(p.kind, Kind::TrackLeft | Kind::TrackRight)).collect();
@@ -954,6 +1043,11 @@ impl Hull {
         h
     }
 
+    /// Its chassis, by its base piece (a Mule when it has none).
+    pub fn chassis(&self) -> &'static Chassis {
+        self.pieces.iter().find(|p| p.piece().base).and_then(|p| CHASSIS_KINDS.iter().find(|c| c.base == p.key)).unwrap_or(&CHASSIS_KINDS[0])
+    }
+
     /// Where a body for a part of this kind and mount would go: its piece
     /// at the best free spot for its side, else the first free spot inside
     /// the hull. None if there is no room.
@@ -961,14 +1055,90 @@ impl Hull {
         let key = piece_for(kind, mount)?;
         let face = if kind.mounts().is_empty() { Face::N } else { Face::of(mount) };
         let mut p = Placed { key, x: 0, y: 0, face, mirror: false, part };
-        for (x, y) in spots(key, face) {
+        let c = self.chassis();
+        for (x, y) in spots(key, face, c) {
             p.x = x;
             p.y = y;
             if self.fits(&p, None) {
                 return Some(p);
             }
         }
-        self.free_spot(p, 7..20, 9..30)
+        let (x0, y0, x1, y1) = base_rect(c);
+        self.free_spot(p, y0 + 1..y1, x0 + 1..x1)
+    }
+
+    /// Changes the chassis: the new base, the tracks moved to its spots,
+    /// the hull's paint carried over to its shape, and every body that no
+    /// longer fits placed again (or left waiting, when there is no room).
+    /// Decoration that no longer fits comes off.
+    pub fn set_chassis(&mut self, c: &'static Chassis, d: &Design) {
+        let old = self.chassis();
+        let (ox0, oy0, ox1, oy1) = base_rect(old);
+        let g = self.paint_grid();
+        let colour = g[(MID_Y as i32 * PLATE_W + MID_X as i32) as usize];
+        // the old base's paint goes; the new base gets the colour its
+        // middle had
+        let mut g = g;
+        for y in oy0..=oy1 {
+            for x in ox0..=ox1 {
+                g[(y * PLATE_W + x) as usize] = None;
+            }
+        }
+        for (y, a, b) in base_spans(c) {
+            for x in a..=b {
+                g[(y * PLATE_W + x) as usize] = colour;
+            }
+        }
+        self.set_paint_grid(&g);
+        self.pieces.retain(|p| !p.piece().base);
+        self.pieces.insert(0, Placed { key: c.base, x: c.at.0, y: c.at.1, face: Face::N, mirror: false, part: None });
+        // tracks to their spots, left first
+        let mut tracks: Vec<usize> = (0..self.pieces.len()).filter(|&i| self.pieces[i].piece().body_of.contains(&Kind::TrackLeft)).collect();
+        tracks.sort_by_key(|&i| self.pieces[i].x);
+        for (n, &i) in tracks.iter().take(2).enumerate() {
+            (self.pieces[i].x, self.pieces[i].y) = c.tracks[n];
+        }
+        // everything else: kept where it still fits on the new hull,
+        // else placed again (bodies) or taken off (decoration)
+        let (x0, y0, x1, y1) = base_rect(c);
+        let mut kept: Vec<Placed> = self.pieces.iter().filter(|p| p.piece().base || p.piece().body_of.contains(&Kind::TrackLeft)).cloned().collect();
+        let rest: Vec<Placed> = self.pieces.iter().filter(|p| !(p.piece().base || p.piece().body_of.contains(&Kind::TrackLeft))).cloned().collect();
+        self.pieces = kept.clone();
+        let mut again = Vec::new();
+        for p in rest {
+            let (w, h) = p.size();
+            let (mx, my) = (p.x + w / 2, p.y + h / 2);
+            let near = mx >= x0 - 4 && mx <= x1 + 4 && my >= y0 - 4 && my <= y1 + 4;
+            if near && self.fits(&p, None) {
+                self.pieces.push(p);
+            } else if p.part.is_some() {
+                again.push(p);
+            }
+        }
+        for p in again {
+            let Some(part) = p.part.and_then(|id| d.part(id)) else { continue };
+            if let Some(q) = self.suggest(part.kind, part.mount, Some(part.id)) {
+                self.pieces.push(q);
+            }
+        }
+        kept.clear();
+        // the lights go to the new hull's front and back edges
+        let had: Vec<&'static str> = self.pieces.iter().filter(|p| matches!(p.key, "headlight" | "taillight")).map(|p| p.key).collect();
+        if !had.is_empty() {
+            self.pieces.retain(|p| !matches!(p.key, "headlight" | "taillight"));
+            for (key, y, x0, x1) in light_spots(c) {
+                if !had.contains(&key) {
+                    continue;
+                }
+                for x in [x0, x1] {
+                    // a row or three further in when something sits there
+                    let rows = if key == "headlight" { y..y + 4 } else { y..y + 1 };
+                    if let Some(p) = rows.map(|y| Placed { key, x, y, face: Face::N, mirror: false, part: None }).find(|p| self.fits(p, None)) {
+                        self.pieces.push(p);
+                    }
+                }
+            }
+        }
     }
 
     /// The first spot in these rows and columns where `p` fits.
@@ -983,6 +1153,11 @@ impl Hull {
             }
         }
         None
+    }
+
+    /// The hull plate's paint as the base piece's shape, row by row.
+    pub fn base_spans(&self) -> Vec<(i32, i32, i32)> {
+        base_spans(self.chassis())
     }
 
     /// The parts of `d` that need a body and have none on this hull.
@@ -1067,9 +1242,9 @@ impl Hull {
         let walls: std::collections::HashSet<(i32, i32)> = self
             .pieces
             .iter()
-            .filter(|p| matches!(p.key, "hull" | "tread"))
+            .filter(|p| p.piece().base || p.piece().body_of.contains(&Kind::TrackLeft))
             .flat_map(|p| p.cells())
-            .filter(|&(_, _, ch)| "─│╭╮╰╯╓╖╙╜║╟╢".contains(ch))
+            .filter(|&(_, _, ch)| "─│╭╮╰╯╓╖╙╜║╟╢═╔╗╚╝".contains(ch))
             .map(|(x, y, _)| (x, y))
             .collect();
         let wall = |x: i32, y: i32| walls.contains(&(x, y));
@@ -1126,28 +1301,72 @@ pub fn side_of(p: &Placed) -> Mount {
     }
 }
 
-/// Where the automatic look tries to put a piece, best first.
-fn spots(key: &str, face: Face) -> Vec<(i32, i32)> {
+/// Where a chassis's head and tail lights go: (piece, row, left x, right
+/// x), on the first row at the front at least ten cells wide and the row
+/// above the back edge.
+fn light_spots(c: &Chassis) -> Vec<(&'static str, i32, i32, i32)> {
+    let spans = base_spans(c);
+    let at = |(y, a, b): (i32, i32, i32)| if b - a >= 20 { (y, a + 5, b - 7) } else { (y, a + 1, b - 3) };
+    let mut out = Vec::new();
+    if let Some(&front) = spans.iter().find(|s| s.2 - s.1 >= 10) {
+        let (y, l, r) = at(front);
+        out.push(("headlight", y, l, r));
+    }
+    if spans.len() >= 2 {
+        let (y, l, r) = at(spans[spans.len() - 2]);
+        out.push(("taillight", y, l, r));
+    }
+    out
+}
+
+/// The base piece's rectangle on the plate, edges included.
+pub fn base_rect(c: &Chassis) -> (i32, i32, i32, i32) {
+    let p = Placed { key: c.base, x: c.at.0, y: c.at.1, face: Face::N, mirror: false, part: None };
+    let (w, h) = p.size();
+    (c.at.0, c.at.1, c.at.0 + w - 1, c.at.1 + h - 1)
+}
+
+/// The base piece's shape, row by row: (row, first column, last column).
+pub fn base_spans(c: &Chassis) -> Vec<(i32, i32, i32)> {
+    let p = Placed { key: c.base, x: c.at.0, y: c.at.1, face: Face::N, mirror: false, part: None };
+    p.stamp()
+        .iter()
+        .enumerate()
+        .filter_map(|(dy, row)| {
+            let first = row.chars().position(|ch| ch != '.')?;
+            let last = row.chars().count() - 1 - row.chars().rev().position(|ch| ch != '.')?;
+            Some((c.at.1 + dy as i32, c.at.0 + first as i32, c.at.0 + last as i32))
+        })
+        .collect()
+}
+
+/// Where the automatic look tries to put a piece, best first, worked out
+/// from the hull's edges and the tracks (for the Mule, the spots it has
+/// always used).
+fn spots(key: &str, face: Face, c: &Chassis) -> Vec<(i32, i32)> {
+    let (x0, y0, x1, y1) = base_rect(c);
+    let (lt, rt) = (c.tracks[0], c.tracks[1]);
+    let mid_y = (y0 + y1) / 2;
     match (key, face) {
-        ("gun", _) => vec![(15, 0)],
-        ("bumper", Face::N) => vec![(8, 5)],
-        ("bumper", Face::S) => vec![(8, 21)],
-        ("bumper", Face::W) => vec![(2, 5)],
-        ("bumper", Face::E) => vec![(36, 5)],
-        ("bumper-ring", _) => vec![(2, 4)],
-        ("whisker", Face::N) => vec![(11, 4), (27, 4), (11, 3), (27, 3), (14, 4), (24, 4), (14, 3), (24, 3)],
-        ("whisker", Face::S) => vec![(11, 21), (27, 21), (11, 22), (27, 22), (14, 21), (24, 21), (14, 22), (24, 22)],
-        ("whisker", Face::W) => vec![(0, 9), (0, 15), (0, 12)],
-        ("whisker", Face::E) => vec![(36, 9), (36, 15), (36, 12)],
-        ("eye", Face::N) => vec![(10, 7), (26, 7), (13, 7), (23, 7)],
-        ("eye", Face::S) => vec![(10, 19), (26, 19), (13, 19), (23, 19)],
-        ("eye", Face::W) => vec![(9, 8), (9, 14), (9, 11)],
-        ("eye", Face::E) => vec![(29, 8), (29, 14), (29, 11)],
-        ("lobber", _) => vec![(17, 16)],
-        ("radar", _) => vec![(10, 15), (24, 15)],
-        ("compass", _) => vec![(25, 15), (11, 15)],
-        ("gauge", _) => vec![(11, 10), (25, 10)],
-        ("gyro", _) => vec![(25, 11), (11, 11)],
+        ("gun", _) => vec![(15, (y0 - 6).max(0))],
+        ("bumper", Face::N) => vec![(8, y0 - 1), (8, lt.1 - 1)],
+        ("bumper", Face::S) => vec![(8, y1 + 1)],
+        ("bumper", Face::W) => vec![(lt.0 - 1, lt.1)],
+        ("bumper", Face::E) => vec![(rt.0 + 5, rt.1)],
+        ("bumper-ring", _) => vec![(2, lt.1 - 1)],
+        ("whisker", Face::N) => vec![(x0 + 3, y0 - 2), (x1 - 3, y0 - 2), (x0 + 3, y0 - 3), (x1 - 3, y0 - 3), (x0 + 6, y0 - 2), (x1 - 6, y0 - 2), (x0 + 6, y0 - 3), (x1 - 6, y0 - 3)],
+        ("whisker", Face::S) => vec![(x0 + 3, y1 + 1), (x1 - 3, y1 + 1), (x0 + 3, y1 + 2), (x1 - 3, y1 + 2), (x0 + 6, y1 + 1), (x1 - 6, y1 + 1), (x0 + 6, y1 + 2), (x1 - 6, y1 + 2)],
+        ("whisker", Face::W) => vec![(lt.0 - 3, y0 + 3), (lt.0 - 3, y1 - 5), (lt.0 - 3, mid_y - 1)],
+        ("whisker", Face::E) => vec![(rt.0 + 5, y0 + 3), (rt.0 + 5, y1 - 5), (rt.0 + 5, mid_y - 1)],
+        ("eye", Face::N) => vec![(x0 + 2, y0 + 1), (x1 - 4, y0 + 1), (x0 + 5, y0 + 1), (x1 - 7, y0 + 1)],
+        ("eye", Face::S) => vec![(x0 + 2, y1 - 1), (x1 - 4, y1 - 1), (x0 + 5, y1 - 1), (x1 - 7, y1 - 1)],
+        ("eye", Face::W) => vec![(x0 + 1, y0 + 2), (x0 + 1, y1 - 6), (x0 + 1, mid_y - 2)],
+        ("eye", Face::E) => vec![(x1 - 1, y0 + 2), (x1 - 1, y1 - 6), (x1 - 1, mid_y - 2)],
+        ("lobber", _) => vec![(17, y1 - 4)],
+        ("radar", _) => vec![(x0 + 2, y1 - 5), (x1 - 6, y1 - 5)],
+        ("compass", _) => vec![(x1 - 5, y1 - 5), (x0 + 3, y1 - 5)],
+        ("gauge", _) => vec![(x0 + 3, y0 + 4), (x1 - 5, y0 + 4)],
+        ("gyro", _) => vec![(x1 - 5, y0 + 5), (x0 + 3, y0 + 5)],
         _ => Vec::new(),
     }
 }
@@ -1237,6 +1456,22 @@ impl Sketch {
                         paint[(y * PLATE_W + x) as usize] = Some((r / 2, g / 2, b / 2));
                     }
                 }
+            }
+            if pc.base {
+                // the base's own shape, row by row, through its edge glyphs
+                let c = CHASSIS_KINDS.iter().find(|c| c.base == pl.key).unwrap_or(&CHASSIS_KINDS[0]);
+                let spans = base_spans(&Chassis { at: (pl.x, pl.y), ..*c });
+                let mid = |x: i32, y: i32| (x as f64 + 0.5, y as f64 + 0.5);
+                if let (Some(first), Some(last)) = (spans.first(), spans.last()) {
+                    lines.push(line(mid(first.1, first.0), mid(first.2, first.0), false));
+                    lines.push(line(mid(last.1, last.0), mid(last.2, last.0), false));
+                }
+                for w in spans.windows(2) {
+                    let ((ya, aa, ba), (yb, ab, bb)) = (w[0], w[1]);
+                    lines.push(line(mid(aa, ya), mid(ab, yb), false));
+                    lines.push(line(mid(ba, ya), mid(bb, yb), false));
+                }
+                continue;
             }
             match pc.arena {
                 Arena::Outline | Arena::Panel => {
