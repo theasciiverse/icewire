@@ -453,7 +453,7 @@ fn garage(f: &mut Frame, app: &App, area: Rect) {
             let sketch = hull::Sketch::of(&look);
             let mut r = crate::sim::Rover::new(pic.width as f64 / 2.0 / sc.tw as f64, pic.height as f64 / 2.0 / sc.th as f64, 0.0);
             r.h = (app.frame as f64 * 0.015).rem_euclid(geom::TAU);
-            draw_rover(f.buffer_mut(), pic, sc, (0, 0), RoverLook { sketch: &sketch, design: d, brain: None }, &r, 0, 0);
+            draw_rover(f.buffer_mut(), pic, sc, (0, 0), RoverLook { sketch: &sketch, design: d, brain: None, team: 0, tick: 0 }, &r);
         }
     }
     keys_line(f, foot, &[("Enter", "to the bench"), ("N", "new"), ("L", "new in Lua"), ("B", "new bot"), ("C", "copy"), ("D", "delete"), ("Esc", "back")], app.msg.as_ref().map(|m| m.0.as_str()));
@@ -1546,7 +1546,7 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
         if e.rover.fell.is_some_and(|t| sim.tick > t + 30) {
             continue;
         }
-        draw_rover(buf, view, sc, (ox, oy), RoverLook { sketch: &e.sketch, design: &e.design, brain: Some(&e.brain) }, &e.rover, n, sim.tick);
+        draw_rover(buf, view, sc, (ox, oy), RoverLook { sketch: &e.sketch, design: &e.design, brain: Some(&e.brain), team: n, tick: sim.tick }, &e.rover);
     }
     let mut dots = Dots::new(view);
     // pellets, with a short tail
@@ -1615,13 +1615,18 @@ struct RoverLook<'a> {
     sketch: &'a crate::hull::Sketch,
     design: &'a crate::design::Design,
     brain: Option<&'a crate::brain::Brain>,
+    /// 0 for the player's rover (its outline in your colour), else theirs.
+    team: usize,
+    /// The sim's tick, for the flash when hit.
+    tick: u32,
 }
 
 /// One rover, drawn from its sketch: paint in quadrant blocks, Braille
 /// lines over the paint, and its key pieces as glyphs on top.
-fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), look: RoverLook, r: &crate::sim::Rover, n: usize, tick: u32) {
+fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), look: RoverLook, r: &crate::sim::Rover) {
     use std::collections::HashMap;
     let sk = look.sketch;
+    let (n, tick) = (look.team, look.tick);
     let rgb = |c: (u8, u8, u8)| Color::Rgb(c.0, c.1, c.2);
     let stalled = r.stalled.is_some();
     let flash = r.hit_at.is_some_and(|t| tick < t + 6);
