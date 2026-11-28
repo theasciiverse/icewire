@@ -96,6 +96,8 @@ pub struct Build {
     pub lob_x: f64,
     /// The disc it collides as, metres (the chassis's).
     pub radius: f64,
+    /// Its motors against the Mule's.
+    pub motor: f64,
     /// Which chassis.
     pub chassis: &'static str,
 }
@@ -104,7 +106,7 @@ pub struct Build {
 #[cfg(test)]
 pub fn reference() -> Build {
     let tread = Fitted { track: TREADS, lever: 1.0 };
-    Build { mass: CHASSIS + 2.0 * mass_of("tread"), light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: Some(tread), right: Some(Fitted { lever: -1.0, ..tread }), gun_x: 0.0, lob_x: 0.0, radius: crate::sim::RADIUS, chassis: "Mule" }
+    Build { mass: CHASSIS + 2.0 * mass_of("tread"), light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: Some(tread), right: Some(Fitted { lever: -1.0, ..tread }), gun_x: 0.0, lob_x: 0.0, radius: crate::sim::RADIUS, motor: 1.0, chassis: "Mule" }
 }
 
 /// A piece's middle in the rover's own metres (x right, y forward).
@@ -125,7 +127,7 @@ impl Build {
         let mut inertia = c.inertia;
         let mut moment = 0.0;
         let mut moment_y = 0.0;
-        let mut b = Build { mass: 0.0, light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: None, right: None, gun_x: 0.0, lob_x: 0.0, radius: c.radius, chassis: c.name };
+        let mut b = Build { mass: 0.0, light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: None, right: None, gun_x: 0.0, lob_x: 0.0, radius: c.radius, motor: c.motor, chassis: c.name };
         // the tracks: by the part a tread is the body of, else (Lua and bot
         // rovers) by which side it is on
         let mut treads: Vec<(&hull::Placed, Track, f64)> = h.pieces.iter().filter_map(|p| track_of(p.key).map(|t| (p, t, middle(p).0))).collect();
@@ -176,7 +178,7 @@ impl Build {
     pub fn thrust(&self, left: f64, right: f64) -> f64 {
         let l = self.left.map(|t| left * t.track.thrust).unwrap_or(0.0);
         let r = self.right.map(|t| right * t.track.thrust).unwrap_or(0.0);
-        (l + r) * self.light
+        (l + r) * self.light * self.motor
     }
 
     /// The tracks' turn (before TURN_TRACKS): at the reference, left minus

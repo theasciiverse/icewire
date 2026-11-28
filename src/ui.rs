@@ -566,7 +566,7 @@ THE HULL
   Enter           pick up the piece under the cursor; Enter again puts it down (green fits, red does not)
   m               mirror it            M   a mirrored copy on the other side
   v               swap a part's body for another kind (treads, wheels, skis)
-  c               the chassis: the Mule, the Skiff (narrow and light, quick to turn, small to hit, short of room) or the Hauler (wide and heavy, steady, room to spare, easy to hit)
+  c               the chassis: the Mule, the Skiff (narrow and light: quick to turn, small to hit, short of room, slowed most by heavy kit) or the Hauler (wide and heavy: hard to shove, room to spare, carries heavy kit best, easy to hit, tight in narrow aisles). Bare, all three top out at the same speed
   x               take a piece off     Tab jump from piece to piece
   p               paint: Space brush up and down, Enter one cell, f fill, s a scheme for the whole hull (stripes, a band, chequer, camouflage), [ ] colour, i pick the colour under the cursor, p done
   g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done

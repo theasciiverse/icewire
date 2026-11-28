@@ -29,13 +29,17 @@ pub struct Chassis {
     /// The frame's own mass and turning inertia.
     pub mass: f64,
     pub inertia: f64,
+    /// Its motors against the Mule's, sized so that each bare chassis on
+    /// treads tops out at the same speed: a chassis is a choice of how much
+    /// load it carries well, not a free gain.
+    pub motor: f64,
     pub blurb: &'static str,
 }
 
 pub static CHASSIS_KINDS: [Chassis; 3] = [
-    Chassis { name: "Mule", base: "hull", at: (8, 6), tracks: [(3, 5), (31, 5)], radius: crate::sim::RADIUS, mass: 20.0, inertia: 1.0, blurb: "the station's work rover: room for most things" },
-    Chassis { name: "Skiff", base: "hull-skiff", at: (12, 7), tracks: [(7, 5), (27, 5)], radius: 0.29, mass: 13.0, inertia: 0.6, blurb: "narrow and light: quick to turn, small to hit, short of room" },
-    Chassis { name: "Hauler", base: "hull-hauler", at: (5, 4), tracks: [(0, 5), (34, 5)], radius: 0.42, mass: 30.0, inertia: 1.8, blurb: "wide and heavy: steady, hard to shove, room to spare, easy to hit" },
+    Chassis { name: "Mule", base: "hull", at: (8, 6), tracks: [(3, 5), (31, 5)], radius: crate::sim::RADIUS, mass: 20.0, inertia: 1.0, motor: 1.0, blurb: "the station's work rover: room for most things" },
+    Chassis { name: "Skiff", base: "hull-skiff", at: (12, 7), tracks: [(7, 5), (27, 5)], radius: 0.29, mass: 13.0, inertia: 0.6, motor: 17.0 / 24.0, blurb: "narrow and light: quick to turn, small to hit, short of room, slowed most by heavy kit" },
+    Chassis { name: "Hauler", base: "hull-hauler", at: (5, 4), tracks: [(0, 5), (34, 5)], radius: 0.42, mass: 30.0, inertia: 1.8, motor: 34.0 / 24.0, blurb: "wide and heavy: steady, hard to shove, room to spare, carries heavy kit best, easy to hit" },
 ];
 
 /// The rover's middle on the plate: the centre of column 19, between rows
