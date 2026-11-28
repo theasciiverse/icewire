@@ -185,6 +185,11 @@ string, table and utf8, nothing that touches files or the system, and at
 most 50,000 instructions a tick. A tick over budget drives nothing, and
 the run goes on.
 
+A Lua rover has a hull as well (`b` on its bench), kept as comment lines
+at the end of its script. Once it has a hull of its own, the script may
+use only what the hull carries: `radar()` wants a radar dish on it,
+`fire()` a turret.
+
 ## Bots: any language at all
 
 When Lua is not enough, or you would rather write in something else, a

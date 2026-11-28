@@ -120,22 +120,66 @@ impl LuaBrain {
         self.used.set(0);
         let sim = RefCell::new(sim);
         let drive = RefCell::new(Drive::default());
+        // a script may use what its rover's hull carries (when it has a
+        // hull of its own); asking for anything else stops the tick
+        let fitted: Option<Vec<Kind>> = sim.borrow().rovers[i].fitted.clone();
+        let need = move |kind: Kind, what: &str| -> mlua::Result<()> {
+            match &fitted {
+                Some(f) if !f.contains(&kind) => {
+                    let piece = crate::hull::piece_for(kind, Mount::Nose).and_then(crate::hull::piece).map(|p| p.name.to_lowercase()).unwrap_or_else(|| kind.name().to_lowercase());
+                    Err(mlua::Error::runtime(format!("{what}(): no {piece} on this rover's hull (b, then a, to fit one)")))
+                }
+                _ => Ok(()),
+            }
+        };
+        let need = &need;
         let read = |kind: Kind, m: Mount, mode: usize, value: f64| sim.borrow_mut().read(i, kind, m, mode, value);
         let res = self.lua.scope(|scope| {
             let g = self.lua.globals();
-            g.set("bumper", scope.create_function(|_, side: Option<String>| Ok(read(Kind::Bumper, mount(side, Mount::All, Kind::Bumper)?, 0, 0.0)))?)?;
+            g.set(
+                "bumper",
+                scope.create_function(|_, side: Option<String>| {
+                    need(Kind::Bumper, "bumper")?;
+                    Ok(read(Kind::Bumper, mount(side, Mount::All, Kind::Bumper)?, 0, 0.0))
+                })?,
+            )?;
             g.set(
                 "whisker",
                 scope.create_function(|_, (side, reach): (Option<String>, Option<f64>)| {
                     let reach = reach.unwrap_or(1.0);
                     let reach = if reach.is_finite() { reach.clamp(0.1, 4.0) } else { 1.0 };
+                    need(Kind::Whisker, "whisker")?;
                     Ok(read(Kind::Whisker, mount(side, Mount::Nose, Kind::Whisker)?, 0, reach))
                 })?,
             )?;
-            g.set("ranger", scope.create_function(|_, side: Option<String>| Ok(read(Kind::Ranger, mount(side, Mount::Nose, Kind::Ranger)?, 0, 0.0)))?)?;
-            g.set("compass", scope.create_function(|_, m: Option<String>| Ok(read(Kind::Compass, Mount::Nose, mode(m, &parts::COMPASS_MODES, 1, "compass")?, 0.0)))?)?;
-            g.set("radar", scope.create_function(|_, m: Option<String>| Ok(read(Kind::Radar, Mount::Nose, mode(m, &parts::RADAR_MODES, 0, "radar")?, 0.0)))?)?;
-            g.set("gauge", scope.create_function(|_, ()| Ok(read(Kind::Gauge, Mount::Nose, 0, 0.0)))?)?;
+            g.set(
+                "ranger",
+                scope.create_function(|_, side: Option<String>| {
+                    need(Kind::Ranger, "ranger")?;
+                    Ok(read(Kind::Ranger, mount(side, Mount::Nose, Kind::Ranger)?, 0, 0.0))
+                })?,
+            )?;
+            g.set(
+                "compass",
+                scope.create_function(|_, m: Option<String>| {
+                    need(Kind::Compass, "compass")?;
+                    Ok(read(Kind::Compass, Mount::Nose, mode(m, &parts::COMPASS_MODES, 1, "compass")?, 0.0))
+                })?,
+            )?;
+            g.set(
+                "radar",
+                scope.create_function(|_, m: Option<String>| {
+                    need(Kind::Radar, "radar")?;
+                    Ok(read(Kind::Radar, Mount::Nose, mode(m, &parts::RADAR_MODES, 0, "radar")?, 0.0))
+                })?,
+            )?;
+            g.set(
+                "gauge",
+                scope.create_function(|_, ()| {
+                    need(Kind::Gauge, "gauge")?;
+                    Ok(read(Kind::Gauge, Mount::Nose, 0, 0.0))
+                })?,
+            )?;
             g.set(
                 "loaded",
                 scope.create_function(|_, w: Option<String>| {
@@ -160,6 +204,7 @@ impl LuaBrain {
             g.set(
                 "gyro",
                 scope.create_function(|_, x: f64| {
+                    need(Kind::Gyro, "gyro")?;
                     drive.borrow_mut().gyro = sane(x);
                     Ok(())
                 })?,
@@ -167,6 +212,7 @@ impl LuaBrain {
             g.set(
                 "fire",
                 scope.create_function(|_, ()| {
+                    need(Kind::PelletGun, "fire")?;
                     drive.borrow_mut().fire = true;
                     Ok(())
                 })?,
@@ -174,6 +220,7 @@ impl LuaBrain {
             g.set(
                 "lob",
                 scope.create_function(|_, range: f64| {
+                    need(Kind::Lobber, "lob")?;
                     let r = if range.is_finite() { range.clamp(LOB_MIN, LOB_MAX) } else { LOB_MIN };
                     drive.borrow_mut().lob = Some(r);
                     Ok(())
@@ -364,6 +411,27 @@ mod tests {
             let (ra, rb) = (&a.rovers[0].rover, &b.rovers[0].rover);
             assert_eq!((ra.x.to_bits(), ra.y.to_bits(), ra.charge.to_bits()), (rb.x.to_bits(), rb.y.to_bits(), rb.charge.to_bits()), "{ch}: {}", script);
         }
+    }
+
+    #[test]
+    fn a_built_hull_limits_the_script() {
+        // the starter script steers by the compass; on a hull without one
+        // it stops with a word on what is missing
+        let mut d = Design::from_lua(STARTER, "x");
+        let mut h = crate::hull::Hull::auto(&Design::blank("x"));
+        h.pieces.retain(|p| p.key != "compass");
+        d.hull = Some(h.clone());
+        let s = run("ring-hall", d.clone());
+        let err = s.rovers[0].lua.as_ref().and_then(|l| l.error.clone()).unwrap_or_default();
+        assert!(err.contains("compass(): no compass"), "{err}");
+        // with a compass and an eye fitted it drives as before
+        h.pieces.push(crate::hull::Placed { key: "compass", x: 25, y: 15, face: crate::hull::Face::N, mirror: false, part: None });
+        h.pieces.push(crate::hull::Placed { key: "eye", x: 10, y: 7, face: crate::hull::Face::N, mirror: false, part: None });
+        d.hull = Some(h);
+        let a = run("ring-hall", d);
+        let b = run("ring-hall", Design::from_lua(STARTER, "x"));
+        assert_eq!(a.outcome, b.outcome);
+        assert_eq!(a.tick, b.tick);
     }
 
     #[test]

@@ -240,6 +240,9 @@ pub struct Entry {
     pub sketch: crate::hull::Sketch,
     /// How its body drives.
     pub build: crate::chassis::Build,
+    /// For a Lua rover with a hull of its own: the parts its hull carries
+    /// a body for, which are all its script may use. None: no limit.
+    pub fitted: Option<Vec<Kind>>,
     pub brain: Brain,
     pub rover: Rover,
     /// A Lua rover's running script.
@@ -346,7 +349,11 @@ impl Sim {
                 None => None,
             };
             let look = d.look();
-            rovers.push(Entry { brain: Brain::new(&d), sketch: crate::hull::Sketch::of(&look), build: crate::chassis::Build::of(&look, &d), design: d, rover: Rover::new(x, y, ch.headings[i.min(1)]), lua, bot, bot_out_told: false, last_error: None });
+            let fitted = match (&d.lua, &d.hull) {
+                (Some(_), Some(h)) => Some(h.pieces.iter().flat_map(|p| p.piece().body_of.iter().copied()).collect()),
+                _ => None,
+            };
+            rovers.push(Entry { brain: Brain::new(&d), sketch: crate::hull::Sketch::of(&look), build: crate::chassis::Build::of(&look, &d), fitted, design: d, rover: Rover::new(x, y, ch.headings[i.min(1)]), lua, bot, bot_out_told: false, last_error: None });
         };
         for (i, d) in entrants.into_iter().enumerate().take(2) {
             add(d, i);
