@@ -86,12 +86,17 @@ fn tour() -> Vec<(u32, Step)> {
     // the league, night 4: the story, the bench, the battle with a look
     // at the live wiring, and what came after
     let mut t = vec![k(90, Enter), k(150, Down), k(175, Down), k(200, Down), k(260, Enter), k(560, Enter), (561, Step::Load(design::SLEET))];
-    t.extend([k(640, Tab), k(670, Tab), k(740, Char('r')), k(1100, Tab), k(1340, Tab)]);
-    t.extend([k(1600, Enter), k(1850, Enter)]);
+    // a look at Sleet's body: the hull, up onto the turret, swap it for
+    // the cupola, back to the wiring
+    t.extend([k(600, Char('b')), k(650, Up), k(665, Up), k(680, Up), k(695, Up), k(740, Char('v')), k(800, Char('b'))]);
+    let later = 180;
+    let mut rest = vec![k(640, Tab), k(670, Tab), k(740, Char('r')), k(1100, Tab), k(1340, Tab)];
+    rest.extend([k(1600, Enter), k(1850, Enter)]);
     // then the same rover as Lua: compile it, read it, run it again
-    t.extend([k(1900, Esc), k(1960, Down), k(1990, Down), k(2020, Enter), k(2100, Char('L'))]);
-    t.extend([k(2250, PageDown), k(2400, PageDown), k(2520, Char('r')), k(2600, Tab), k(2840, Tab)]);
-    t.push(k(3370, Esc));
+    rest.extend([k(1900, Esc), k(1960, Down), k(1990, Down), k(2020, Enter), k(2100, Char('L'))]);
+    rest.extend([k(2250, PageDown), k(2400, PageDown), k(2520, Char('r')), k(2600, Tab), k(2840, Tab)]);
+    rest.push(k(3370, Esc));
+    t.extend(rest.into_iter().map(|(at, s)| (at + later, s)));
     t
 }
 
