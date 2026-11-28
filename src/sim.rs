@@ -18,15 +18,15 @@ pub const DT: f64 = 1.0 / TICKS_PER_SEC as f64;
 /// Rover radius in metres; a tile is a metre.
 pub const RADIUS: f64 = 0.35;
 /// Acceleration from one track at full power, m/s^2.
-const THRUST: f64 = 1.6;
+pub const THRUST: f64 = 1.6;
 /// Drag along and across the rover's heading (ice is slippery sideways).
-const DRAG_FWD: f64 = 1.0;
-const DRAG_SIDE: f64 = 3.0;
+pub const DRAG_FWD: f64 = 1.0;
+pub const DRAG_SIDE: f64 = 3.0;
 /// Speed kept per second while scraping along a wall.
 const SCRAPE: f64 = 0.8;
 /// Turn rates at full power, rad/s.
-const TURN_TRACKS: f64 = 2.4;
-const TURN_GYRO: f64 = 3.0;
+pub const TURN_TRACKS: f64 = 2.4;
+pub const TURN_GYRO: f64 = 3.0;
 const TURN_RESPONSE: f64 = 10.0;
 const BOUNCE: f64 = 0.15;
 const TRAIL: usize = 160;
@@ -235,6 +235,8 @@ pub struct Entry {
     pub design: Design,
     /// Its body, as drawn in the arena.
     pub sketch: crate::hull::Sketch,
+    /// How its body drives.
+    pub build: crate::chassis::Build,
     pub brain: Brain,
     pub rover: Rover,
     /// A Lua rover's running script.
@@ -340,7 +342,8 @@ impl Sim {
                 },
                 None => None,
             };
-            rovers.push(Entry { brain: Brain::new(&d), sketch: crate::hull::Sketch::of(&d.look()), design: d, rover: Rover::new(x, y, ch.headings[i.min(1)]), lua, bot, bot_out_told: false, last_error: None });
+            let look = d.look();
+            rovers.push(Entry { brain: Brain::new(&d), sketch: crate::hull::Sketch::of(&look), build: crate::chassis::Build::of(&look, &d), design: d, rover: Rover::new(x, y, ch.headings[i.min(1)]), lua, bot, bot_out_told: false, last_error: None });
         };
         for (i, d) in entrants.into_iter().enumerate().take(2) {
             add(d, i);
@@ -535,6 +538,7 @@ impl Sim {
     /// Weapons: fire what was asked for, then move what is in the air.
     fn weapons(&mut self) {
         for (i, e) in self.rovers.iter_mut().enumerate() {
+            let (gun_x, lob_x) = (e.build.gun_x, e.build.lob_x);
             let r = &mut e.rover;
             r.reload_pellet = r.reload_pellet.saturating_sub(1);
             r.reload_lob = r.reload_lob.saturating_sub(1);
@@ -542,17 +546,24 @@ impl Sim {
                 continue;
             }
             let (fx, fy) = dir(r.h);
+            // the rover's right, for guns that sit off the middle
+            let (rx, ry) = (-fy, fx);
             if r.drive.fire && r.reload_pellet == 0 {
                 r.reload_pellet = PELLET_RELOAD;
                 let nose = RADIUS + 0.05;
-                self.pellets.push(Pellet { x: r.x + fx * nose, y: r.y + fy * nose, vx: fx * PELLET_SPEED + r.vx, vy: fy * PELLET_SPEED + r.vy, owner: i, flown: 0.0 });
+                let (ox, oy) = if gun_x != 0.0 { (rx * gun_x, ry * gun_x) } else { (0.0, 0.0) };
+                self.pellets.push(Pellet { x: r.x + fx * nose + ox, y: r.y + fy * nose + oy, vx: fx * PELLET_SPEED + r.vx, vy: fy * PELLET_SPEED + r.vy, owner: i, flown: 0.0 });
+                if gun_x != 0.0 {
+                    r.spin += crate::chassis::Build::recoil(gun_x);
+                }
             }
             if let Some(range) = r.drive.lob
                 && r.reload_lob == 0
             {
                 r.reload_lob = LOB_RELOAD;
                 let flight = ((range / LOB_SPEED) * TICKS_PER_SEC as f64).round().max(1.0) as u32;
-                self.lobs.push(Lob { x0: r.x, y0: r.y, x1: r.x + fx * range, y1: r.y + fy * range, t: 0, flight });
+                let (ox, oy) = if lob_x != 0.0 { (rx * lob_x, ry * lob_x) } else { (0.0, 0.0) };
+                self.lobs.push(Lob { x0: r.x + ox, y0: r.y + oy, x1: r.x + fx * range + ox, y1: r.y + fy * range + oy, t: 0, flight });
             }
         }
         // pellets
@@ -578,9 +589,10 @@ impl Sim {
                     let p = &self.pellets[k];
                     let s = (p.vx * p.vx + p.vy * p.vy).sqrt().max(1e-9);
                     let (ux, uy) = (p.vx / s, p.vy / s);
+                    let light = self.rovers[j].build.light;
                     let r = &mut self.rovers[j].rover;
-                    r.vx += ux * PELLET_PUSH;
-                    r.vy += uy * PELLET_PUSH;
+                    r.vx += ux * PELLET_PUSH * light;
+                    r.vy += uy * PELLET_PUSH * light;
                     self.splashes.push((px, py, self.tick, false));
                     if self.ch.goal == Goal::Battle {
                         self.hurt(j, PELLET_HIT, "A pellet");
@@ -604,6 +616,7 @@ impl Sim {
             let l = self.lobs.remove(k);
             self.splashes.push((l.x1, l.y1, self.tick, true));
             for j in 0..self.rovers.len() {
+                let light = self.rovers[j].build.light;
                 let r = &mut self.rovers[j].rover;
                 if r.fell.is_some() {
                     continue;
@@ -612,8 +625,8 @@ impl Sim {
                 let d = (dx * dx + dy * dy).sqrt();
                 if d < LOB_SPLASH + RADIUS {
                     let (ux, uy) = if d > 1e-9 { (dx / d, dy / d) } else { (0.0, 0.0) };
-                    r.vx += ux * LOB_PUSH;
-                    r.vy += uy * LOB_PUSH;
+                    r.vx += ux * LOB_PUSH * light;
+                    r.vy += uy * LOB_PUSH * light;
                     if self.ch.goal == Goal::Battle {
                         self.hurt(j, LOB_HIT, "A slush ball");
                     }
@@ -688,22 +701,28 @@ impl Sim {
         }
         // 2. every rover moves
         for e in self.rovers.iter_mut() {
+            let b = &e.build;
             let r = &mut e.rover;
             if r.fell.is_some() {
                 continue;
             }
             let Drive { left, right, gyro, .. } = r.drive;
-            let want = (left - right) * TURN_TRACKS + gyro * TURN_GYRO;
-            r.spin += (want - r.spin) * (TURN_RESPONSE * DT).min(1.0);
+            // the build: at the reference every factor is exactly one
+            let mut want = b.steer(left, right) * TURN_TRACKS + gyro * TURN_GYRO;
+            if b.com_x != 0.0 {
+                want += b.pull(left, right);
+            }
+            r.spin += (want - r.spin) * (TURN_RESPONSE * DT * b.nimble).min(1.0);
             r.h = wrap(r.h + r.spin * DT);
             let (fx, fy) = dir(r.h);
-            let acc = (left + right) * THRUST;
+            let acc = b.thrust(left, right) * THRUST;
             r.vx += fx * acc * DT;
             r.vy += fy * acc * DT;
             let along = r.vx * fx + r.vy * fy;
             let side = r.vx * -fy + r.vy * fx;
-            let along = along * (1.0 - DRAG_FWD * DT);
-            let side = side * (1.0 - DRAG_SIDE * DT);
+            let (drag_fwd, drag_side) = b.drag();
+            let along = along * (1.0 - DRAG_FWD * drag_fwd * DT);
+            let side = side * (1.0 - DRAG_SIDE * drag_side * DT);
             r.vx = fx * along - fy * side;
             r.vy = fy * along + fx * side;
             r.x += r.vx * DT;
@@ -717,6 +736,9 @@ impl Sim {
                     continue;
                 }
                 let (a, b) = self.rovers.split_at_mut(j);
+                // a shove splits by mass: the heavier gives less
+                let (ma, mb) = (a[i].build.mass, b[0].build.mass);
+                let (wa, wb) = (2.0 * mb / (ma + mb), 2.0 * ma / (ma + mb));
                 let (a, b) = (&mut a[i].rover, &mut b[0].rover);
                 let (dx, dy) = (a.x - b.x, a.y - b.y);
                 let d2 = dx * dx + dy * dy;
@@ -724,17 +746,17 @@ impl Sim {
                     let d = d2.sqrt();
                     let (nx, ny) = (dx / d, dy / d);
                     let push = (2.0 * RADIUS - d) / 2.0;
-                    a.x += nx * push;
-                    a.y += ny * push;
-                    b.x -= nx * push;
-                    b.y -= ny * push;
+                    a.x += nx * push * wa;
+                    a.y += ny * push * wa;
+                    b.x -= nx * push * wb;
+                    b.y -= ny * push * wb;
                     let rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
                     if rel < 0.0 {
                         let j = -(1.0 + BOUNCE) * rel / 2.0;
-                        a.vx += nx * j;
-                        a.vy += ny * j;
-                        b.vx -= nx * j;
-                        b.vy -= ny * j;
+                        a.vx += nx * j * wa;
+                        a.vy += ny * j * wa;
+                        b.vx -= nx * j * wb;
+                        b.vy -= ny * j * wb;
                     }
                     a.bump_toward(-nx, -ny);
                     b.bump_toward(nx, ny);
@@ -1009,9 +1031,33 @@ wire 10 to 5 back
         assert!(!won(&run("boiler-room", crate::design::STARTER)));
     }
 
+    /// Retuning after a physics change: CH=dome cargo test --release
+    /// search_fighter -- --ignored --nocapture lists three-star fighters.
+    #[test]
+    #[ignore]
+    fn search_fighter() {
+        let ch = std::env::var("CH").unwrap_or("boiler-room".into());
+        for p in [60, 70, 80, 90, 100] {
+            for g in [2, 3, 4, 5, 6] {
+                for far in [0.0, 1.0, 2.0, 3.0, 4.0] {
+                    for near in [0.0, 1.0, 2.0] {
+                        for aim in [6.0, 8.0, 10.0, 14.0] {
+                            let s = run(&ch, &fighter(p, g, far, near, aim));
+                            if won(&s) && s.ch.stars(s.secs(), s.rovers[0].rover.charge) == 3 {
+                                println!("{p} {g} {far} {near} {aim}: {}", s.rovers[0].rover.charge);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn three_stars_in_every_battle() {
-        for (ch, rover) in [("boiler-room", fighter(100, 3, 3.0, 0.0, 10.0)), ("laundry", fighter(80, 6, 0.0, 0.0, 10.0)), ("dome", fighter(100, 3, 0.0, 2.0, 10.0))] {
+        // carrying a turret and a mortar, the fighter is heavier than a bare
+        // Mule (0.6.0): a notch less power and gyro for the boiler room
+        for (ch, rover) in [("boiler-room", fighter(90, 2, 3.0, 0.0, 10.0)), ("laundry", fighter(100, 4, 3.0, 0.0, 10.0)), ("dome", fighter(80, 5, 1.0, 0.0, 10.0))] {
             let s = run(ch, &rover);
             assert!(won(&s), "{ch} {:?}", s.outcome);
             let charge = s.rovers[0].rover.charge;

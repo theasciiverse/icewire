@@ -152,7 +152,11 @@ plus paint, the `piece`/`paint` lines of an `icewire rover 2` file, and
 `icewire --look` prints it; design in `LOOKS.md`), `build` (the hull editor: the plate beside the bench or as a tab, b
 flips; pick, place, mirror, swap, paint; a body's side is its part's
 mount; parts added to a built hull ask to be placed, and a part without
-a body stops the run), `challenge` (the seven challenges and their par times or, in battles,
+a body stops the run), `chassis` (how the build drives: mass, inertia, centre of mass, the two
+tracks' kinds and levers, gun offsets, as factors against the reference
+build, a plain Mule, where every factor is exactly 1 so such rovers drive
+bit for bit as before; chips, eyes, whiskers, logic and decoration weigh
+nothing), `challenge` (the seven challenges and their par times or, in battles,
 charge to keep), `campaign` (the league's seven nights and their
 scenes, progress in `league.txt`), `store` (state
 folder; `None` in tests), `app` (screens and keys), `ui` (drawing),
@@ -172,8 +176,11 @@ right-hand wall follower gets three in the Cold Stores; Homer loses the
 Puck and a full-power homer wins it with three; the Long Window has the
 same ladder as Ring Hall; in battles a plain gunner beats only Sprocket, a
 gunner with a lobber beats Kettle but not Nightjar, and a tuned fighter
-gets three stars in all three. Rerun them after any
-physics change. `cargo test trace_maze -- --ignored --nocapture` with
+gets three stars in all three (its settings differ per arena since 0.6.0
+made the turret and mortar weigh; `CH=<challenge> cargo test --release
+search_fighter -- --ignored --nocapture` lists three-star settings).
+Rerun them after any physics change; `chassis` tests check a plain Mule
+is exactly the reference build. `cargo test trace_maze -- --ignored --nocapture` with
 `ROVER=<file>` and `CH=<challenge>` prints a run's trace for tuning.
 
 Never use MindRover's or CogniToy's names, text, component names, art or

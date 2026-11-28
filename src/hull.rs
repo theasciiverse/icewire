@@ -262,6 +262,32 @@ pub static LIBRARY: &[Piece] = &[
         arena: Arena::Panel,
     },
     Piece {
+        key: "wheels",
+        name: "Wheels",
+        body_of: &[Kind::TrackLeft, Kind::TrackRight],
+        ink: Ink::Tread,
+        accent: Some(("▓", Ink::Wheel)),
+        stamps: &[&[
+            "╭───╮", "│▓▓▓│", "│▓▓▓│", "│▓▓▓│", "╰─┬─╯", "..│..", "╭─┴─╮", "│▓▓▓│", "│▓▓▓│", "╰─┬─╯", "..│..", "╭─┴─╮", "│▓▓▓│", "│▓▓▓│",
+            "│▓▓▓│", "╰───╯",
+        ]],
+        base: false,
+        arena: Arena::Panel,
+    },
+    Piece {
+        key: "skis",
+        name: "Skis",
+        body_of: &[Kind::TrackLeft, Kind::TrackRight],
+        ink: Ink::Tread,
+        accent: Some(("░", Ink::Wheel)),
+        stamps: &[&[
+            ".╭─╮.", ".│░│.", "╶┤░├╴", ".│░│.", ".│░│.", ".│░│.", ".│░│.", ".│░│.", ".│░│.", ".│░│.", ".│░│.", ".│░│.", ".│░│.", "╶┤░├╴",
+            ".│░│.", ".╰─╯.",
+        ]],
+        base: false,
+        arena: Arena::Panel,
+    },
+    Piece {
         key: "gun",
         name: "Pellet turret",
         body_of: &[Kind::PelletGun],

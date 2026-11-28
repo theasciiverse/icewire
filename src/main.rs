@@ -8,6 +8,7 @@ mod build;
 mod brain;
 mod campaign;
 mod challenge;
+mod chassis;
 mod design;
 mod geom;
 mod hull;

@@ -129,6 +129,15 @@ it; then it is yours, and a part you add asks to be placed.
 | p | paint: Space brush, Enter dab, f fill, [ ] colour, i pick a colour |
 | b | back to the wiring |
 
+The build drives the rover. Treads, wheels and skis, the turret, the
+mortar, radar dishes and bumpers have weight: a heavy rover is slow off
+the mark and hard to shove. Wheels are quicker but slide on the ice, skis
+glide far and turn wide, weight off the middle pulls the rover to that
+side, tracks set wide turn slower, and a turret off centre kicks it round
+with every shot. Chips, eyes, whiskers, logic and decoration weigh
+nothing. The side panel shows mass, top speed, spin and grip as you
+build, and marks the centre of mass on the plate.
+
 The arena draws the same rover small, at any angle: the paint, the treads,
 the outline in your colour, lights front and back, and the turret, eyes,
 radar and mortar as letters of their own. `icewire --look ROVER` prints a

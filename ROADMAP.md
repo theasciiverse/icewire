@@ -147,7 +147,7 @@ build changing how the rover drives.
       mirror pieces, paint, swap a part's piece for another of the same
       kind; a part that needs a body is placed on the hull before the rover
       runs, and where it sits is its mount.
-- [ ] **The build drives the rover.** Mass, inertia, centre of mass,
+- [x] **The build drives the rover.** Mass, inertia, centre of mass,
       track types and spacing; a plain symmetric Mule drives as today and
       the balance pins and the lesson are rerun against it.
 - [ ] **Alive and testable.** Pieces lit as their parts work, a live

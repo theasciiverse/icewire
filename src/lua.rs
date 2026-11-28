@@ -350,7 +350,13 @@ mod tests {
         for (ch, src) in cases {
             let wired = Design::from_text(src).unwrap();
             let script = compile(&wired);
-            let lua = Design::from_lua(&script, "x");
+            let mut lua = Design::from_lua(&script, "x");
+            // compiled with L, a Lua rover keeps the wired rover's body
+            let mut body = wired.look();
+            for p in &mut body.pieces {
+                p.part = None;
+            }
+            lua.hull = Some(body);
             assert_eq!(lua.name, wired.name);
             let (a, b) = (run(ch, wired), run(ch, lua));
             assert_eq!(a.outcome, b.outcome, "{ch} {src}");

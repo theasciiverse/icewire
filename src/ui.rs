@@ -548,6 +548,7 @@ THE HULL
   p               paint: Space brush up and down, Enter one cell, f fill, [ ] colour, i pick the colour under the cursor, p done
   Where a sensor sits is where it looks: an eye put on the right side is a right ranger, and setting its mount on the bench moves it. While a rover's hull is made from its parts, every part places itself; once you change the hull it is yours, and each part you add asks to be placed (Enter takes the suggested spot). A part with no body stops the rover from running.
   Mouse: click a piece to pick it up, drag it, let go to put it down; right-click takes it off; in paint mode, click and drag to paint.
+  The build drives: treads, wheels and skis, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
 
 THE ARENA
   Space  pause      .  one tick at a time      f  faster      -  slower
@@ -831,6 +832,15 @@ fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
             }
         }
     }
+    // the centre of mass
+    if focused {
+        let b = crate::chassis::Build::of(&look, &app.design);
+        let (x, y) = ((hull::MID_X + b.com_x / hull::CELL_M).floor() as i32, (hull::MID_Y - b.com_y / hull::ROW_M).floor() as i32);
+        let (sx, sy) = (x - off_x, y - off_y);
+        if sx >= 0 && sy >= 0 && sx < iw && sy < ih {
+            buf[(inner.x + sx as u16, inner.y + sy as u16)].set_char('◇').set_fg(AMBER);
+        }
+    }
     // the piece in hand
     if let Some(carry) = &app.hull.carry {
         let fits = look.fits(&carry.piece, None);
@@ -940,6 +950,26 @@ fn hull_side(f: &mut Frame, app: &App, area: Rect) {
                 l.push(Line::from(Span::styled("a adds a piece here", Style::default().fg(DIM))));
             }
         }
+    }
+    l.push(Line::from(""));
+    // how it drives, against a bare Mule
+    let b = crate::chassis::Build::of(&look, d);
+    let (top, to1) = b.speed();
+    let dim = Style::default().fg(DIM);
+    l.push(Line::from(Span::styled("How it drives", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
+    l.push(Line::from(vec![Span::styled("Mass      ", dim), Span::raw(format!("{:.1}", b.mass)), Span::styled(" (a bare Mule 24)", dim)]));
+    l.push(Line::from(vec![Span::styled("Top speed ", dim), Span::raw(format!("{top:.1} m/s"))]));
+    l.push(Line::from(vec![Span::styled("To 1 m/s  ", dim), Span::raw(if to1.is_finite() { format!("{to1:.2} s") } else { "never".to_string() })]));
+    l.push(Line::from(vec![Span::styled("Spin      ", dim), Span::raw(format!("{:.0}°/s on the tracks", b.spin()))]));
+    l.push(Line::from(vec![Span::styled("Grip      ", dim), Span::raw(format!("×{:.2}", b.drag().1))]));
+    let tracks = |t: Option<crate::chassis::Fitted>| t.map(|f| f.track.name).unwrap_or("none");
+    l.push(Line::from(vec![Span::styled("Tracks    ", dim), Span::raw(format!("{} / {}", tracks(b.left), tracks(b.right)))]));
+    let pull = b.pull(1.0, 1.0).to_degrees();
+    if pull.abs() >= 0.5 {
+        l.push(Line::from(Span::styled(format!("Pulls {} {:.0}°/s flat out (◇ is the centre of mass)", if pull > 0.0 { "right" } else { "left" }, pull.abs()), Style::default().fg(AMBER))));
+    }
+    if b.gun_x.abs() > 1e-9 {
+        l.push(Line::from(Span::styled("The turret sits off centre: each shot kicks the rover round", Style::default().fg(AMBER))));
     }
     l.push(Line::from(""));
     let in_hand = app.hull.carry.as_ref().and_then(|c| c.piece.part);
