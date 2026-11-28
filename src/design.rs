@@ -157,7 +157,7 @@ impl Design {
                 name = clean_name(v);
             } else if let Some(v) = line.strip_prefix("run ") {
                 command = Some(v.trim().to_string());
-            } else if line.starts_with("piece ") || line.starts_with("paint ") {
+            } else if line.starts_with("piece ") || line.starts_with("paint ") || line.starts_with("mark ") {
                 let w: Vec<&str> = line.split_whitespace().collect();
                 hull.get_or_insert_with(Hull::default).read_line(&w).map_err(|e| format!("line {}: {e}", n + 1))?;
             } else {
@@ -340,7 +340,7 @@ impl Design {
         s.push_str("# part <id> <kind> at <x> <y> [mount <side>] [mode <mode>] [value <n>]\n");
         s.push_str("# wire <from id> to <to id> <input>\n");
         if self.hull.is_some() {
-            s.push_str("# paint <colour> <x0> <y0> <x1> <y1>, piece <name> at <x> <y> [face <side>] [mirror] [part <id>]\n");
+            s.push_str("# paint <colour> <x0> <y0> <x1> <y1>, mark <x> <y> <glyph> <colour>,\n# piece <name> at <x> <y> [face <side>] [mirror] [part <id>]\n");
             s.push_str(FORMAT_HULL);
         } else {
             s.push_str(FORMAT);
@@ -430,7 +430,7 @@ impl Design {
                     let to: u32 = w[3].parse().map_err(|_| err("bad wire target"))?;
                     wires.push((n + 1, from, to, w[4].to_string()));
                 }
-                "piece" | "paint" => {
+                "piece" | "paint" | "mark" => {
                     d.hull.get_or_insert_with(Hull::default).read_line(&w).map_err(|e| err(&e))?;
                 }
                 other => return Err(err(&format!("unknown line {other}"))),

@@ -568,6 +568,7 @@ THE HULL
   v               swap a part's body for another kind (treads, wheels, skis)
   x               take a piece off     Tab jump from piece to piece
   p               paint: Space brush up and down, Enter one cell, f fill, [ ] colour, i pick the colour under the cursor, p done
+  g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done
   Where a sensor sits is where it looks: an eye put on the right side is a right ranger, and setting its mount on the bench moves it. While a rover's hull is made from its parts, every part places itself; once you change the hull it is yours, and each part you add asks to be placed (Enter takes the suggested spot). A part with no body stops the rover from running.
   Mouse: click a piece to pick it up, drag it, let go to put it down; right-click takes it off; in paint mode, click and drag to paint.
   The build drives: treads, wheels and skis, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
@@ -798,12 +799,14 @@ fn hull_screen(f: &mut Frame, app: &mut App, area: Rect) {
 fn hull_keys(app: &App) -> &'static [(&'static str, &'static str)] {
     if app.hull.palette.is_some() {
         &[("↑↓", "choose"), ("Enter", "take it"), ("Esc", "close")]
+    } else if app.hull.ink.is_some() {
+        &[("type", "write"), ("Tab", "glyph"), ("Enter", "stamp it"), ("PgUp PgDn", "colour"), ("Bksp", "rub out"), ("Esc", "done")]
     } else if app.hull.paint.is_some() {
         &[("arrows", "move"), ("Space", "brush up/down"), ("Enter", "dab"), ("f", "fill"), ("[ ]", "colour"), ("i", "pick colour"), ("p", "done")]
     } else if app.hull.carry.is_some() {
         &[("arrows", "move it"), ("Enter", "put down"), ("m", "mirror"), ("Esc", "drop")]
     } else {
-        &[("a", "add"), ("Enter", "pick up"), ("m", "mirror"), ("M", "copy across"), ("v", "swap"), ("x", "take off"), ("p", "paint"), ("u", "undo"), ("b", "wiring"), ("r", "RUN")]
+        &[("a", "add"), ("Enter", "pick up"), ("m", "mirror"), ("M", "copy across"), ("v", "swap"), ("x", "take off"), ("p", "paint"), ("g", "draw"), ("u", "undo"), ("b", "wiring"), ("r", "RUN")]
     }
 }
 
@@ -864,10 +867,15 @@ fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
                     let on = c.piece.is_some_and(|i| live.get(i).copied().unwrap_or(false));
                     cell.set_char(c.ch).set_fg(if on { WIRE_ON } else { rgb(ink.rgb()) });
                 }
-                None => {
+                None => match c.mark {
+                    Some(m) => {
+                        cell.set_char(c.ch).set_fg(rgb(m.ink()));
+                    }
                     // the plate's grid, faintly
-                    cell.set_char(if x % 2 == 0 && y % 2 == 0 { '·' } else { ' ' }).set_fg(FAINT);
-                }
+                    None => {
+                        cell.set_char(if x % 2 == 0 && y % 2 == 0 { '·' } else { ' ' }).set_fg(FAINT);
+                    }
+                },
             }
             if let Some(p) = c.paint {
                 cell.set_bg(rgb(p.rgb()));
@@ -932,8 +940,7 @@ fn draw_plate(buf: &mut Buffer, h: &hull::Hull, area: Rect) {
             }
             let c = cells[(y * pw + x) as usize];
             let cell = &mut buf[(area.x + sx as u16, area.y + sy as u16)];
-            if let Some(ink) = c.ink {
-                let (r, g, b) = ink.rgb();
+            if let Some((r, g, b)) = c.ink.map(|i| i.rgb()).or(c.mark.map(|m| m.ink())) {
                 cell.set_char(c.ch).set_fg(Color::Rgb(r, g, b));
             }
             if let Some(p) = c.paint {
@@ -964,6 +971,28 @@ fn hull_side(f: &mut Frame, app: &App, area: Rect) {
             };
             l.push(Line::from(Span::styled(format!(" {} ", e.label), style)));
         }
+    } else if let Some((g, c)) = app.hull.ink {
+        let colour = hull::COLOURS[c];
+        let (r, gg, b) = colour.ink();
+        l.push(Line::from(Span::styled("Drawing by hand", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
+        l.push(Line::from(vec![Span::styled("Colour ", Style::default().fg(DIM)), Span::styled(format!("{} ", colour.key()), Style::default().fg(Color::Rgb(r, gg, b)))]));
+        l.push(Line::from(Span::styled("Type to write; Tab picks one of these, Enter stamps it:", Style::default().fg(DIM))));
+        let per = (area.width as usize).saturating_sub(2).max(10);
+        for chunk in hull::INK_GLYPHS.chunks(per / 2) {
+            let start = chunk.as_ptr() as usize - hull::INK_GLYPHS.as_ptr() as usize;
+            let start = start / std::mem::size_of::<char>();
+            let spans: Vec<Span> = chunk
+                .iter()
+                .enumerate()
+                .map(|(k, ch)| {
+                    let st = if start + k == g { Style::default().fg(Color::Black).bg(AMBER) } else { Style::default().fg(Color::Rgb(r, gg, b)) };
+                    Span::styled(format!("{ch}"), st)
+                })
+                .flat_map(|sp| [sp, Span::raw(" ")])
+                .collect();
+            l.push(Line::from(spans));
+        }
+        l.push(Line::from(Span::styled("Drawing is decoration: the editor and the garage show it, the arena is too small to.", Style::default().fg(DIM))));
     } else if let Some(b) = app.hull.paint {
         let brush = crate::build::brushes()[b];
         l.push(Line::from(Span::styled("Painting", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
@@ -2123,6 +2152,28 @@ mod tests {
         key(&mut app, KeyCode::Char('p'));
         std::fs::write(format!("{dir}/hull-paint.ansi"), screen_ansi(&mut app, 100, 30)).unwrap();
         key(&mut app, KeyCode::Char('p'));
+        // drawing by hand: a name and a star on the hull
+        app.hull.cx = 15;
+        app.hull.cy = 13;
+        key(&mut app, KeyCode::Char('g'));
+        for c in "NJ-7".chars() {
+            key(&mut app, KeyCode::Char(c));
+        }
+        for _ in 0..38 {
+            key(&mut app, KeyCode::Tab);
+        }
+        key(&mut app, KeyCode::Char(' '));
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::Enter);
+        std::fs::write(format!("{dir}/hull-ink.ansi"), screen_ansi(&mut app, 100, 30)).unwrap();
+        key(&mut app, KeyCode::Esc);
         key(&mut app, KeyCode::Char('b'));
         std::fs::write(format!("{dir}/bench-wide.ansi"), screen_ansi(&mut app, 160, 42)).unwrap();
         // a run on a wide screen, the live wiring and the live hull

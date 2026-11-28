@@ -3,7 +3,7 @@
 //! when the terminal is wide enough, else its own tab (b flips).
 
 use crate::app::{App, Screen};
-use crate::hull::{self, COLOURS, Colour, Face, Hull, LIBRARY, PLATE_H, PLATE_W, Placed};
+use crate::hull::{self, COLOURS, Colour, Face, Hull, INK_GLYPHS, LIBRARY, PLATE_H, PLATE_W, Placed};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 
@@ -39,6 +39,9 @@ pub struct HullEdit {
     pub paint: Option<usize>,
     /// The brush is down: moving paints.
     pub brush_down: bool,
+    /// Drawing glyphs by hand: the palette glyph picked, and the colour (an
+    /// index into COLOURS).
+    pub ink: Option<(usize, usize)>,
     /// Where the plate was last drawn: its area and the plate cell at its
     /// top left (for the mouse).
     pub area: Rect,
@@ -124,6 +127,9 @@ impl App {
     pub fn hull_key(&mut self, k: KeyEvent) {
         if let Some(sel) = self.hull.palette {
             return self.palette_key(k, sel);
+        }
+        if let Some((g, c)) = self.hull.ink {
+            return self.ink_key(k, g, c);
         }
         let fast = k.modifiers.contains(KeyModifiers::SHIFT);
         let n = if fast { 4 } else { 1 };
@@ -217,6 +223,10 @@ impl App {
             KeyCode::Char('M') => self.mirror_copy(),
             KeyCode::Char('v') => self.swap_piece(),
             KeyCode::Char('x') | KeyCode::Delete | KeyCode::Backspace => self.remove_piece(),
+            KeyCode::Char('g') => {
+                self.hull.ink = Some((0, COLOURS.iter().position(|c| *c == Colour::White).unwrap_or(0)));
+                self.say("Drawing by hand: type to write, Tab picks a glyph and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done");
+            }
             KeyCode::Char('p') => {
                 self.hull.paint = Some(self.hull.paint.unwrap_or(1));
                 self.hull.brush_down = false;
@@ -227,13 +237,55 @@ impl App {
             KeyCode::Char('r') | KeyCode::F(5) => self.run(),
             KeyCode::Char('b') | KeyCode::Esc => self.toggle_hull(),
             KeyCode::Char('?') | KeyCode::F(1) => self.go(Screen::Help),
-            KeyCode::Char('g') => {
-                self.save();
-                self.go(Screen::Garage);
-            }
             KeyCode::Char('q') => {
                 self.save();
                 self.go(Screen::Title);
+            }
+            _ => {}
+        }
+    }
+
+    /// Drawing glyphs by hand: everything typed is written on the plate.
+    fn ink_key(&mut self, k: KeyEvent, g: usize, c: usize) {
+        let (x, y) = (self.hull.cx, self.hull.cy);
+        let colour = COLOURS[c];
+        let write = |app: &mut App, ch: Option<char>| {
+            app.checkpoint();
+            app.hull_mut().set_mark(x, y, ch.map(|ch| (ch, colour)));
+            app.changed();
+        };
+        match k.code {
+            KeyCode::Esc => {
+                self.hull.ink = None;
+                self.say("Done drawing");
+            }
+            KeyCode::Left => self.hull.cx = (x - 1).max(0),
+            KeyCode::Right => self.hull.cx = (x + 1).min(PLATE_W - 1),
+            KeyCode::Up => self.hull.cy = (y - 1).max(0),
+            KeyCode::Down => self.hull.cy = (y + 1).min(PLATE_H - 1),
+            KeyCode::Tab => self.hull.ink = Some(((g + 1) % INK_GLYPHS.len(), c)),
+            KeyCode::BackTab => self.hull.ink = Some(((g + INK_GLYPHS.len() - 1) % INK_GLYPHS.len(), c)),
+            KeyCode::PageDown => self.hull.ink = Some((g, (c + 1) % COLOURS.len())),
+            KeyCode::PageUp => self.hull.ink = Some((g, (c + COLOURS.len() - 1) % COLOURS.len())),
+            KeyCode::Enter => {
+                write(self, Some(INK_GLYPHS[g]));
+                self.hull.cx = (x + 1).min(PLATE_W - 1);
+            }
+            KeyCode::Backspace => {
+                self.hull.cx = (x - 1).max(0);
+                let (x, y) = (self.hull.cx, self.hull.cy);
+                self.checkpoint();
+                self.hull_mut().set_mark(x, y, None);
+                self.changed();
+            }
+            KeyCode::Delete => write(self, None),
+            KeyCode::Char(ch) if !ch.is_control() => {
+                if ch == ' ' {
+                    write(self, None);
+                } else {
+                    write(self, Some(ch));
+                }
+                self.hull.cx = (x + 1).min(PLATE_W - 1);
             }
             _ => {}
         }
@@ -667,5 +719,39 @@ mod swap_tests {
         assert_eq!(mass(&app), before, "the same weight");
         key(&mut app, KeyCode::Char('v'));
         assert!(app.design.look().pieces.iter().any(|p| p.key == "gun"), "and round again");
+    }
+}
+
+#[cfg(test)]
+mod ink_tests {
+    use crate::app::{App, Screen};
+    use crate::design::{self, Design};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+    #[test]
+    fn write_a_name_on_the_hull() {
+        let mut app = App::new(false);
+        app.design = Design::from_text(design::STARTER).unwrap();
+        app.relayout();
+        app.screen = Screen::Bench;
+        let key = |app: &mut App, c: KeyCode| app.key(KeyEvent::new_with_kind(c, KeyModifiers::NONE, KeyEventKind::Press));
+        key(&mut app, KeyCode::Char('b'));
+        app.hull.cx = 16;
+        app.hull.cy = 15;
+        key(&mut app, KeyCode::Char('g'));
+        for c in "HO7".chars() {
+            key(&mut app, KeyCode::Char(c));
+        }
+        key(&mut app, KeyCode::Backspace);
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Esc);
+        let h = app.design.hull.clone().unwrap();
+        let at = |x: i32| h.cells()[(15 * crate::hull::PLATE_W + x) as usize].ch;
+        assert_eq!((at(16), at(17), at(18)), ('H', 'O', crate::hull::INK_GLYPHS[1]), "{:?}", h.marks);
+        assert!(app.hull.ink.is_none());
+        // the marks survive the rover file
+        let back = Design::from_text(&app.design.to_text()).unwrap();
+        assert_eq!(back.hull.unwrap().marks, h.marks);
     }
 }

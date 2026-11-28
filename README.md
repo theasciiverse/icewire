@@ -127,6 +127,7 @@ it; then it is yours, and a part you add asks to be placed.
 | v | swap a part's body for another of the same kind |
 | x | take a piece off |
 | p | paint: Space brush, Enter dab, f fill, [ ] colour, i pick a colour |
+| g | draw by hand: type a name, a number or art on the plate; Tab and Enter for glyphs hard to type |
 | b | back to the wiring |
 
 The build drives the rover. Treads, wheels and skis, the turret, the

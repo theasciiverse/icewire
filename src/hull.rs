@@ -690,6 +690,8 @@ pub struct Paint {
 pub struct Cell {
     pub ch: char,
     pub ink: Option<Ink>,
+    /// A hand-drawn glyph's colour (then `ink` is None).
+    pub mark: Option<Colour>,
     pub paint: Option<Colour>,
     /// Which placed piece drew it.
     pub piece: Option<usize>,
@@ -699,17 +701,53 @@ pub struct Cell {
 pub struct Hull {
     pub pieces: Vec<Placed>,
     pub paint: Vec<Paint>,
+    /// Glyphs drawn by hand on the plate, over the paint and under the
+    /// pieces: names, numbers, art. The editor and garage show them; the
+    /// arena is too small to.
+    pub marks: Vec<Mark>,
+}
+
+/// One hand-drawn glyph.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub x: i32,
+    pub y: i32,
+    pub ch: char,
+    pub colour: Colour,
+}
+
+/// Glyphs for drawing by hand that are hard to type.
+pub const INK_GLYPHS: &[char] = &[
+    '─', '│', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼', '═', '║', '╔', '╗', '╚', '╝', '╱', '╲', '╳', '▀', '▄', '█', '▌', '▐', '░', '▒', '▓', '●', '○', '◆', '◇', '■', '□', '▲', '▼', '◀', '▶', '★', '☆', '♦', '♥', '♣', '♠', '•', '·', '°', '×', '≈', '∞',
+];
+
+impl Colour {
+    /// The colour as a glyph's ink: the paint tone, lightened to read on
+    /// any paint.
+    pub fn ink(self) -> (u8, u8, u8) {
+        let (r, g, b) = self.rgb();
+        let up = |c: u8| ((c as u16 + 255) / 2) as u8;
+        (up(r), up(g), up(b))
+    }
 }
 
 impl Hull {
     /// The plate as drawn: paint, then pieces in order, later on top.
     pub fn cells(&self) -> Vec<Cell> {
-        let mut out = vec![Cell { ch: ' ', ink: None, paint: None, piece: None }; (PLATE_W * PLATE_H) as usize];
+        let mut out = vec![Cell { ch: ' ', ink: None, mark: None, paint: None, piece: None }; (PLATE_W * PLATE_H) as usize];
         for p in &self.paint {
             for y in p.y0.max(0)..=p.y1.min(PLATE_H - 1) {
                 for x in p.x0.max(0)..=p.x1.min(PLATE_W - 1) {
                     out[(y * PLATE_W + x) as usize].paint = Some(p.colour);
                 }
+            }
+        }
+        for m in &self.marks {
+            if (0..PLATE_W).contains(&m.x) && (0..PLATE_H).contains(&m.y) {
+                let cell = &mut out[(m.y * PLATE_W + m.x) as usize];
+                cell.ch = m.ch;
+                cell.ink = None;
+                cell.mark = Some(m.colour);
             }
         }
         for (i, pl) in self.pieces.iter().enumerate() {
@@ -725,6 +763,7 @@ impl Hull {
                 let cell = &mut out[(y * PLATE_W + x) as usize];
                 cell.ch = c;
                 cell.ink = Some(ink);
+                cell.mark = None;
                 cell.piece = Some(i);
             }
         }
@@ -745,6 +784,18 @@ impl Hull {
         self.pieces.iter().enumerate().filter(|(i, o)| Some(*i) != skip && !o.piece().base).all(|(_, o)| o.cells().iter().all(|(x, y, _)| !mine.contains(&(*x, *y))))
     }
 
+    /// Draws a glyph by hand at a cell, or (None) rubs it out.
+    pub fn set_mark(&mut self, x: i32, y: i32, m: Option<(char, Colour)>) {
+        self.marks.retain(|k| (k.x, k.y) != (x, y));
+        if let Some((ch, colour)) = m
+            && (0..PLATE_W).contains(&x)
+            && (0..PLATE_H).contains(&y)
+            && !ch.is_whitespace()
+        {
+            self.marks.push(Mark { x, y, ch, colour });
+        }
+    }
+
     /// The piece embodying part `id`.
     #[cfg(test)]
     pub fn body_of(&self, id: u32) -> Option<&Placed> {
@@ -756,6 +807,9 @@ impl Hull {
         let mut out = Vec::new();
         for p in &self.paint {
             out.push(format!("paint {} {} {} {} {}", p.colour.key(), p.x0, p.y0, p.x1, p.y1));
+        }
+        for m in &self.marks {
+            out.push(format!("mark {} {} {} {}", m.x, m.y, m.ch, m.colour.key()));
         }
         for p in &self.pieces {
             let mut s = format!("piece {} at {} {}", p.key, p.x, p.y);
@@ -784,6 +838,16 @@ impl Hull {
                 let colour = Colour::parse(w[1]).ok_or(format!("no colour called {}", w[1]))?;
                 let (x0, y0, x1, y1) = (num(w[2], "x0")?, num(w[3], "y0")?, num(w[4], "x1")?, num(w[5], "y1")?);
                 self.paint.push(Paint { colour, x0: x0.min(x1), y0: y0.min(y1), x1: x0.max(x1), y1: y0.max(y1) });
+                Ok(())
+            }
+            Some("mark") => {
+                if w.len() != 5 {
+                    return Err("mark <x> <y> <glyph> <colour>".into());
+                }
+                let mut chars = w[3].chars();
+                let ch = chars.next().filter(|c| !c.is_control() && chars.next().is_none()).ok_or("a mark is one glyph")?;
+                let colour = Colour::parse(w[4]).ok_or(format!("no colour called {}", w[4]))?;
+                self.set_mark(num(w[1], "x")?, num(w[2], "y")?, Some((ch, colour)));
                 Ok(())
             }
             Some("piece") => {
@@ -1073,7 +1137,7 @@ pub fn ansi(h: &Hull) -> String {
         let right = (0..PLATE_W).rev().find(|&x| used(x, y)).map(|x| x + 1).unwrap_or(0);
         for x in 0..right {
             let c = cells[(y * PLATE_W + x) as usize];
-            if let Some((r, g, b)) = c.ink.map(Ink::rgb) {
+            if let Some((r, g, b)) = c.ink.map(Ink::rgb).or(c.mark.map(Colour::ink)) {
                 s.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
             }
             if let Some((r, g, b)) = c.paint.map(Colour::rgb) {
