@@ -831,3 +831,65 @@ mod chassis_tests {
         assert_eq!(back.look().chassis().name, "Skiff");
     }
 }
+
+#[cfg(test)]
+mod fuzz_tests {
+    use crate::app::{App, Screen};
+    use crate::design::{self, Design};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::layout::Rect;
+
+    /// Random keys and clicks in the hull editor (a thousand a rover, more
+    /// with FUZZ_STEPS): nothing
+    /// panics, no two pieces ever overlap, and the rover always survives
+    /// its own file.
+    #[test]
+    fn random_keys_never_break_the_hull() {
+        let keys = [
+            KeyCode::Left, KeyCode::Right, KeyCode::Up, KeyCode::Down, KeyCode::Enter, KeyCode::Esc, KeyCode::Tab, KeyCode::BackTab, KeyCode::Backspace, KeyCode::Delete,
+            KeyCode::PageUp, KeyCode::PageDown, KeyCode::Char(' '), KeyCode::Char('a'), KeyCode::Char('m'), KeyCode::Char('M'), KeyCode::Char('v'), KeyCode::Char('c'),
+            KeyCode::Char('x'), KeyCode::Char('p'), KeyCode::Char('g'), KeyCode::Char('f'), KeyCode::Char('s'), KeyCode::Char('i'), KeyCode::Char('u'), KeyCode::Char('['),
+            KeyCode::Char(']'), KeyCode::Char('7'), KeyCode::Char('Q'), KeyCode::Char('b'),
+        ];
+        for (seed, src) in [(1u64, design::NIGHTJAR), (2, design::STARTER), (3, design::SPROCKET)] {
+            let mut app = App::new(true);
+            app.design = Design::from_text(src).unwrap();
+            app.relayout();
+            app.screen = Screen::Bench;
+            app.hull.focus = true;
+            app.hull.area = Rect::new(1, 1, 40, 27);
+            let mut x = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let mut next = || {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (x >> 33) as usize
+            };
+            // FUZZ_STEPS=20000 cargo test --release random_keys for a long run
+            let steps: usize = std::env::var("FUZZ_STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(1000);
+            for step in 0..steps {
+                if next() % 12 == 0 {
+                    let kinds = [MouseEventKind::Down(MouseButton::Left), MouseEventKind::Drag(MouseButton::Left), MouseEventKind::Up(MouseButton::Left), MouseEventKind::Down(MouseButton::Right)];
+                    let m = MouseEvent { kind: kinds[next() % kinds.len()], column: (next() % 42) as u16, row: (next() % 29) as u16, modifiers: KeyModifiers::NONE };
+                    app.hull_mouse(m);
+                } else {
+                    let k = keys[next() % keys.len()];
+                    let shift = if next() % 8 == 0 { KeyModifiers::SHIFT } else { KeyModifiers::NONE };
+                    app.key(KeyEvent::new_with_kind(k, shift, KeyEventKind::Press));
+                }
+                // stay in the hull editor
+                app.screen = Screen::Bench;
+                app.hull.focus = true;
+                if app.running() {
+                    app.stop();
+                }
+                if step % 97 == 0 {
+                    let h = app.design.look();
+                    for (i, p) in h.pieces.iter().enumerate() {
+                        assert!(h.fits(p, Some(i)), "seed {seed} step {step}: {} overlaps\n{:?}", p.key, h.pieces);
+                    }
+                    let back = Design::from_text(&app.design.to_text()).unwrap_or_else(|e| panic!("seed {seed} step {step}: {e}\n{}", app.design.to_text()));
+                    assert_eq!(back.look(), h, "seed {seed} step {step}");
+                }
+            }
+        }
+    }
+}
