@@ -433,7 +433,29 @@ fn garage(f: &mut Frame, app: &App, area: Rect) {
             }
         }
     }
-    f.render_widget(Paragraph::new(info).wrap(Wrap { trim: true }).block(frame_block("Rover")), side);
+    // the rover itself: its plate when there is room, else small and
+    // turning, as in the arena
+    let block = frame_block("Rover");
+    let inner = block.inner(side);
+    f.render_widget(block, side);
+    let need = info.len() as u16 + 1;
+    let plate_room = inner.height >= need + hull::PLATE_H as u16 && inner.width >= hull::PLATE_W as u16;
+    let pic_h = if plate_room { hull::PLATE_H as u16 } else { inner.height.saturating_sub(need).min(12) };
+    let [text, pic] = Layout::vertical([Constraint::Min(1), Constraint::Length(pic_h)]).areas(inner);
+    f.render_widget(Paragraph::new(info).wrap(Wrap { trim: true }), text);
+    if let Some(Ok(d)) = app.garage.get(app.sel).map(|g| &g.design) {
+        let look = d.look();
+        if plate_room {
+            draw_plate(f.buffer_mut(), &look, pic);
+        } else if pic.height >= 5 && pic.width >= 14 {
+            let zoom = if pic.height >= 10 && pic.width >= 26 { 4 } else { 2 };
+            let sc = Scale::new(zoom);
+            let sketch = hull::Sketch::of(&look);
+            let mut r = crate::sim::Rover::new(pic.width as f64 / 2.0 / sc.tw as f64, pic.height as f64 / 2.0 / sc.th as f64, 0.0);
+            r.h = (app.frame as f64 * 0.015).rem_euclid(geom::TAU);
+            draw_rover(f.buffer_mut(), pic, sc, (0, 0), RoverLook { sketch: &sketch, design: d, brain: None }, &r, 0, 0);
+        }
+    }
     keys_line(f, foot, &[("Enter", "to the bench"), ("N", "new"), ("L", "new in Lua"), ("B", "new bot"), ("C", "copy"), ("D", "delete"), ("Esc", "back")], app.msg.as_ref().map(|m| m.0.as_str()));
 }
 
@@ -870,6 +892,31 @@ fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
                     }
                     cell.set_style(Style::default().fg(Color::Black).bg(AMBER));
                 }
+            }
+        }
+    }
+}
+
+/// A hull's plate as it is, centred in `area` (the garage).
+fn draw_plate(buf: &mut Buffer, h: &hull::Hull, area: Rect) {
+    let cells = h.cells();
+    let (pw, ph) = (hull::PLATE_W, hull::PLATE_H);
+    let (ox, oy) = ((area.width as i32 - pw) / 2, (area.height as i32 - ph) / 2);
+    for y in 0..ph {
+        for x in 0..pw {
+            let (sx, sy) = (x + ox, y + oy);
+            if sx < 0 || sy < 0 || sx >= area.width as i32 || sy >= area.height as i32 {
+                continue;
+            }
+            let c = cells[(y * pw + x) as usize];
+            let cell = &mut buf[(area.x + sx as u16, area.y + sy as u16)];
+            if let Some(ink) = c.ink {
+                let (r, g, b) = ink.rgb();
+                cell.set_char(c.ch).set_fg(Color::Rgb(r, g, b));
+            }
+            if let Some(p) = c.paint {
+                let (r, g, b) = p.rgb();
+                cell.set_bg(Color::Rgb(r, g, b));
             }
         }
     }
@@ -1448,7 +1495,7 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
         if e.rover.fell.is_some_and(|t| sim.tick > t + 30) {
             continue;
         }
-        draw_rover(buf, view, sc, (ox, oy), e, n, sim.tick);
+        draw_rover(buf, view, sc, (ox, oy), RoverLook { sketch: &e.sketch, design: &e.design, brain: Some(&e.brain) }, &e.rover, n, sim.tick);
     }
     let mut dots = Dots::new(view);
     // pellets, with a short tail
@@ -1511,12 +1558,19 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
 /// The paint under one cell, in its four quarters.
 type Quads = [Option<(u8, u8, u8)>; 4];
 
+/// What a rover looks like and, while it runs, what its parts are doing.
+#[derive(Clone, Copy)]
+struct RoverLook<'a> {
+    sketch: &'a crate::hull::Sketch,
+    design: &'a crate::design::Design,
+    brain: Option<&'a crate::brain::Brain>,
+}
+
 /// One rover, drawn from its sketch: paint in quadrant blocks, Braille
 /// lines over the paint, and its key pieces as glyphs on top.
-fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), e: &crate::sim::Entry, n: usize, tick: u32) {
+fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), look: RoverLook, r: &crate::sim::Rover, n: usize, tick: u32) {
     use std::collections::HashMap;
-    let r = &e.rover;
-    let sk = &e.sketch;
+    let sk = look.sketch;
     let rgb = |c: (u8, u8, u8)| Color::Rgb(c.0, c.1, c.2);
     let stalled = r.stalled.is_some();
     let flash = r.hit_at.is_some_and(|t| tick < t + 6);
@@ -1536,12 +1590,13 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), e: 
     // just fired
     let working = |part: Option<u32>| -> Option<bool> {
         let id = part?;
-        let i = e.design.parts.iter().position(|p| p.id == id)?;
-        let kind = e.design.parts[i].kind;
+        let brain = look.brain?;
+        let i = look.design.parts.iter().position(|p| p.id == id)?;
+        let kind = look.design.parts[i].kind;
         Some(match kind {
             crate::parts::Kind::PelletGun => r.reload_pellet + 8 > crate::sim::PELLET_RELOAD,
             crate::parts::Kind::Lobber => r.reload_lob + 12 > crate::sim::LOB_RELOAD,
-            _ => e.brain.out.get(i).is_some_and(|v| *v != 0.0),
+            _ => brain.out.get(i).is_some_and(|v| *v != 0.0),
         })
     };
     let lit = |c: Color, on: Option<bool>| -> Color {
@@ -2046,6 +2101,16 @@ mod tests {
         key(&mut app, KeyCode::Char('p'));
         key(&mut app, KeyCode::Char('b'));
         std::fs::write(format!("{dir}/bench-wide.ansi"), screen_ansi(&mut app, 160, 42)).unwrap();
+        // the garage: a turning rover at 100x30, its plate at 120x45
+        app.garage = [crate::design::NIGHTJAR, crate::design::KETTLE, crate::design::COMET]
+            .iter()
+            .map(|t| crate::store::Stored { stem: "x".into(), design: crate::design::Design::from_text(t).map_err(|e| e.to_string()) })
+            .collect();
+        app.screen = Screen::Garage;
+        app.sel = 0;
+        app.frame = 40;
+        std::fs::write(format!("{dir}/garage.ansi"), screen_ansi(&mut app, 100, 30)).unwrap();
+        std::fs::write(format!("{dir}/garage-tall.ansi"), screen_ansi(&mut app, 120, 45)).unwrap();
     }
 
     #[test]

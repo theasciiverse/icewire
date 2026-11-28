@@ -199,7 +199,7 @@ pub struct Rover {
 }
 
 impl Rover {
-    fn new(x: f64, y: f64, heading_deg: f64) -> Rover {
+    pub(crate) fn new(x: f64, y: f64, heading_deg: f64) -> Rover {
         Rover { x, y, h: rad(heading_deg), vx: 0.0, vy: 0.0, spin: 0.0, drive: Drive::default(), bumps: [false; 4], fell: None, next_cp: 0, trail: VecDeque::new(), charge: CHARGE, stalled: None, reload_pellet: 0, reload_lob: 0, hit_at: None, odo: [0.0, 0.0] }
     }
 
