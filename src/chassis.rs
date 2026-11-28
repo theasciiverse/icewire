@@ -59,9 +59,9 @@ pub fn mass_of(key: &str) -> f64 {
         "tread" => 2.0,
         "wheels" => 1.2,
         "skis" => 0.8,
-        "gun" => 1.5,
+        "gun" | "cupola" => 1.5,
         "lobber" => 2.0,
-        "radar" => 0.8,
+        "radar" | "mast" => 0.8,
         "bumper" => 0.8,
         "bumper-ring" => 2.0,
         _ => 0.0,
@@ -152,7 +152,7 @@ impl Build {
             moment_y += m * y;
             inertia += m * (x * x + y * y);
             match p.key {
-                "gun" => b.gun_x = x,
+                "gun" | "cupola" => b.gun_x = x,
                 "lobber" => b.lob_x = x,
                 _ => {}
             }

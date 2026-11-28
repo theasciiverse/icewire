@@ -641,3 +641,31 @@ mod tests {
         assert_ne!(fins[0].mirror, fins[1].mirror);
     }
 }
+
+#[cfg(test)]
+mod swap_tests {
+    use crate::app::{App, Screen};
+    use crate::design::{self, Design};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+    #[test]
+    fn v_swaps_a_body_for_another_of_its_kind() {
+        let mut app = App::new(false);
+        app.design = Design::from_text(design::SPROCKET).unwrap();
+        app.relayout();
+        app.screen = Screen::Bench;
+        let key = |app: &mut App, c: KeyCode| app.key(KeyEvent::new_with_kind(c, KeyModifiers::NONE, KeyEventKind::Press));
+        key(&mut app, KeyCode::Char('b'));
+        let gun = app.design.look().pieces.iter().find(|p| p.key == "gun").unwrap().clone();
+        app.hull.cx = gun.x + 4;
+        app.hull.cy = gun.y + 9;
+        let mass = |app: &App| crate::chassis::Build::of(&app.design.look(), &app.design).mass;
+        let before = mass(&app);
+        key(&mut app, KeyCode::Char('v'));
+        let keys: Vec<&str> = app.design.look().pieces.iter().map(|p| p.key).collect();
+        assert!(keys.contains(&"cupola") && !keys.contains(&"gun"), "{keys:?} {:?}", app.msg);
+        assert_eq!(mass(&app), before, "the same weight");
+        key(&mut app, KeyCode::Char('v'));
+        assert!(app.design.look().pieces.iter().any(|p| p.key == "gun"), "and round again");
+    }
+}
