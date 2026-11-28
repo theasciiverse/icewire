@@ -112,6 +112,7 @@ right-click to remove.
 | . | one tick at a time |
 | f, - | faster, slower (up to eight times) |
 | Tab | the live bench |
+| z | zoom out: close up, half way, the whole arena, and round |
 | r | run again |
 | Esc | stop and rewire |
 

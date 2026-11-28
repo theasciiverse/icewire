@@ -233,6 +233,8 @@ impl Rover {
 
 pub struct Entry {
     pub design: Design,
+    /// Its body, as drawn in the arena.
+    pub sketch: crate::hull::Sketch,
     pub brain: Brain,
     pub rover: Rover,
     /// A Lua rover's running script.
@@ -338,7 +340,7 @@ impl Sim {
                 },
                 None => None,
             };
-            rovers.push(Entry { brain: Brain::new(&d), design: d, rover: Rover::new(x, y, ch.headings[i.min(1)]), lua, bot, bot_out_told: false, last_error: None });
+            rovers.push(Entry { brain: Brain::new(&d), sketch: crate::hull::Sketch::of(&d.look()), design: d, rover: Rover::new(x, y, ch.headings[i.min(1)]), lua, bot, bot_out_told: false, last_error: None });
         };
         for (i, d) in entrants.into_iter().enumerate().take(2) {
             add(d, i);

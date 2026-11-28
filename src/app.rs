@@ -58,6 +58,9 @@ pub struct RunResult {
 pub const TITLE_MENU: [&str; 8] = ["The league", "Watch and learn", "Free play", "Wire a rover", "Garage", "Parts library", "How to play", "Quit"];
 pub const SPEEDS: [u32; 4] = [1, 2, 4, 8];
 
+/// Arena zoom levels: times the old 4 by 2 cells a tile.
+pub const ZOOMS: [i32; 3] = [4, 2, 1];
+
 pub struct App {
     pub screen: Screen,
     pub back: Screen,
@@ -76,6 +79,8 @@ pub struct App {
     pub arena_view: bool,
     pub paused: bool,
     pub speed: usize,
+    /// Index into ZOOMS.
+    pub zoom: usize,
     pub result: Option<RunResult>,
     pub records: Records,
     pub garage: Vec<Stored>,
@@ -135,6 +140,7 @@ impl App {
             arena_view: true,
             paused: false,
             speed: 0,
+            zoom: 0,
             result: None,
             records: if demo { Records::default() } else { Records::load() },
             garage,
@@ -966,6 +972,13 @@ impl App {
         }
     }
 
+    /// Steps the arena's zoom out, round to the closest again.
+    fn zoom_out(&mut self) {
+        self.zoom = (self.zoom + 1) % ZOOMS.len();
+        log::info!("zoom x{}", ZOOMS[self.zoom]);
+        self.say(format!("Zoom x{}", ZOOMS[self.zoom]));
+    }
+
     fn replay_key(&mut self, k: KeyEvent) {
         let Some(r) = &self.replay else { return };
         let last = r.frames.len().saturating_sub(1);
@@ -989,6 +1002,10 @@ impl App {
             }
             KeyCode::Char('-') => {
                 self.speed = self.speed.saturating_sub(1);
+                None
+            }
+            KeyCode::Char('z') => {
+                self.zoom_out();
                 None
             }
             KeyCode::Esc | KeyCode::Char('q') => {
@@ -1059,6 +1076,7 @@ impl App {
                 self.speed = self.speed.saturating_sub(1);
                 self.say(format!("Speed x{}", SPEEDS[self.speed]));
             }
+            KeyCode::Char('z') if self.arena_view => self.zoom_out(),
             KeyCode::Tab => {
                 self.arena_view = !self.arena_view;
                 log::info!("arena view {}", self.arena_view);

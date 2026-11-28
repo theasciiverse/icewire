@@ -13,9 +13,21 @@ use crate::parts::{Kind, Mount};
 /// Plate size in cells.
 pub const PLATE_W: i32 = 39;
 pub const PLATE_H: i32 = 26;
-// The treads span columns 3 to 35 and rows 5 to 20: 33 cells and 16 rows
-// for the Mule's 0.7 m, so a cell is about half as wide as it is tall, as
-// on screen. The rover's middle is the centre of column 19.
+/// The rover's middle on the plate: the centre of column 19, between rows
+/// 12 and 13. The treads span columns 3 to 35 and rows 5 to 20.
+pub const MID_X: f64 = 19.5;
+pub const MID_Y: f64 = 13.0;
+/// Metres per cell across and per row down: 33 cells and 16 rows are the
+/// Mule's 0.7 m, so a cell is about half as wide as it is tall, as on
+/// screen.
+pub const CELL_M: f64 = 0.7 / 33.0;
+pub const ROW_M: f64 = 0.7 / 16.0;
+
+/// A plate position (in cells, fractions allowed) in the rover's own
+/// metres: x to its right, y forward.
+pub fn to_local(x: f64, y: f64) -> (f64, f64) {
+    ((x - MID_X) * CELL_M, (MID_Y - y) * ROW_M)
+}
 
 /// What colour a piece's glyphs are drawn in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,6 +44,7 @@ pub enum Ink {
     Drive,
     Fin,
     Light,
+    Headlight,
     Aerial,
 }
 
@@ -120,6 +133,7 @@ impl Ink {
             Ink::Drive => (170, 190, 255),
             Ink::Fin => (220, 80, 60),
             Ink::Light => (255, 80, 60),
+            Ink::Headlight => (255, 240, 190),
             Ink::Aerial => (190, 215, 230),
         }
     }
@@ -179,6 +193,28 @@ pub struct Piece {
     pub stamps: &'static [&'static [&'static str]],
     /// A piece other pieces sit on (the hull plate itself).
     pub base: bool,
+    /// How the small arena version draws it.
+    pub arena: Arena,
+}
+
+/// How a piece is drawn in the arena, small and at any angle.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Arena {
+    /// The outline of its stamp, in Braille.
+    Outline,
+    /// Its outline over its cells filled in a dark tone of its ink.
+    Panel,
+    /// A Braille line along its stamp's longer side.
+    Line,
+    /// One glyph at its middle.
+    Glyph(char),
+    /// A barrel: a line from the top of the stamp down to its first '●',
+    /// with this glyph on the '●'.
+    Barrel(char),
+    /// Its cells become paint in its ink's colour.
+    Fill,
+    /// Not drawn in the arena (inside the hull, too small to see).
+    Nothing,
 }
 
 pub static LIBRARY: &[Piece] = &[
@@ -206,6 +242,7 @@ pub static LIBRARY: &[Piece] = &[
             "╰─────────────────────╯",
         ]],
         base: true,
+        arena: Arena::Outline,
     },
     Piece {
         key: "tread",
@@ -218,6 +255,7 @@ pub static LIBRARY: &[Piece] = &[
             "╟(●)╢", "╙───╜",
         ]],
         base: false,
+        arena: Arena::Panel,
     },
     Piece {
         key: "gun",
@@ -239,6 +277,7 @@ pub static LIBRARY: &[Piece] = &[
             "..└───┘..",
         ]],
         base: false,
+        arena: Arena::Barrel('╬'),
     },
     Piece {
         key: "lobber",
@@ -248,6 +287,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["┌───┐", "│ ◉ │", "└─┬─┘"]],
         base: false,
+        arena: Arena::Glyph('@'),
     },
     Piece {
         key: "eye",
@@ -257,6 +297,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["╭o╮"], &["╮", "o", "╯"], &["╰o╯"], &["╭", "o", "╰"]],
         base: false,
+        arena: Arena::Glyph('o'),
     },
     Piece {
         key: "whisker",
@@ -266,6 +307,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["╷", "│"], &["──╴"], &["│", "╵"], &["╶──"]],
         base: false,
+        arena: Arena::Line,
     },
     Piece {
         key: "bumper",
@@ -280,6 +322,7 @@ pub static LIBRARY: &[Piece] = &[
             &["▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐", "▐"],
         ],
         base: false,
+        arena: Arena::Line,
     },
     Piece {
         key: "bumper-ring",
@@ -308,6 +351,7 @@ pub static LIBRARY: &[Piece] = &[
             ".▝▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▘.",
         ]],
         base: false,
+        arena: Arena::Outline,
     },
     Piece {
         key: "radar",
@@ -317,6 +361,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["╭───╮", "(╳╳╳)", "╰─┬─╯", "..╨.."]],
         base: false,
+        arena: Arena::Glyph('¤'),
     },
     Piece {
         key: "compass",
@@ -326,6 +371,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["╭─╮", "│↑│", "╰─╯"]],
         base: false,
+        arena: Arena::Nothing,
     },
     Piece {
         key: "gauge",
@@ -335,6 +381,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["┌─┐", "│▮│", "└─┘"]],
         base: false,
+        arena: Arena::Nothing,
     },
     Piece {
         key: "gyro",
@@ -344,15 +391,27 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["╭─╮", "│◎│", "╰─╯"]],
         base: false,
+        arena: Arena::Nothing,
     },
     Piece {
-        key: "light",
+        key: "taillight",
         name: "Tail light",
         body_of: &[],
         ink: Ink::Light,
         accent: None,
-        stamps: &[&["▄▄"]],
+        stamps: &[&["▄▄▄", "▀▀▀"]],
         base: false,
+        arena: Arena::Fill,
+    },
+    Piece {
+        key: "headlight",
+        name: "Headlight",
+        body_of: &[],
+        ink: Ink::Headlight,
+        accent: None,
+        stamps: &[&["▄▄▄", "▀▀▀"]],
+        base: false,
+        arena: Arena::Fill,
     },
     Piece {
         key: "fin",
@@ -362,6 +421,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["◢", "█"]],
         base: false,
+        arena: Arena::Fill,
     },
     Piece {
         key: "aerial",
@@ -371,6 +431,7 @@ pub static LIBRARY: &[Piece] = &[
         accent: None,
         stamps: &[&["╷", "│", "│", "┴"]],
         base: false,
+        arena: Arena::Line,
     },
 ];
 
@@ -619,9 +680,18 @@ impl Hull {
     /// symmetric where the parts are. Painted in a colour of its own.
     pub fn auto(d: &Design) -> Hull {
         let mut h = Hull::default();
-        let colour = auto_colour(&d.name);
-        h.paint.push(Paint { colour, x0: 9, y0: 7, x1: 29, y1: 19 });
+        let (colour, stripe) = auto_colours(&d.name);
+        h.paint.push(Paint { colour, x0: 8, y0: 6, x1: 30, y1: 20 });
+        if let Some(c) = stripe {
+            h.paint.push(Paint { colour: c, x0: 18, y0: 6, x1: 20, y1: 20 });
+        }
         h.pieces.push(Placed { key: "hull", x: 8, y: 6, face: Face::N, mirror: false, part: None });
+        // lights on the hull's edge, so every rover shows which way it faces
+        for (key, y) in [("headlight", 6), ("taillight", 19)] {
+            for x in [13, 23] {
+                h.pieces.push(Placed { key, x, y, face: Face::N, mirror: false, part: None });
+            }
+        }
         let id_of = |k: Kind| d.parts.iter().find(|p| p.kind == k).map(|p| p.id);
         h.pieces.push(Placed { key: "tread", x: 3, y: 5, face: Face::N, mirror: false, part: id_of(Kind::TrackLeft) });
         h.pieces.push(Placed { key: "tread", x: 31, y: 5, face: Face::N, mirror: true, part: id_of(Kind::TrackRight) });
@@ -738,6 +808,115 @@ pub fn ansi(h: &Hull) -> String {
     s
 }
 
+/// The small arena version of a hull, made once per run: paint per plate
+/// cell, lines and glyphs in the rover's own metres (x right, y forward).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sketch {
+    pub paint: Vec<Option<(u8, u8, u8)>>,
+    pub lines: Vec<SketchLine>,
+    pub glyphs: Vec<(f64, f64, char, Ink)>,
+    /// How far from the middle anything reaches, in metres.
+    pub reach: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SketchLine {
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub ink: Ink,
+    /// A gun barrel: drawn as a glyph at the angles glyphs have.
+    pub barrel: bool,
+}
+
+impl Sketch {
+    pub fn of(h: &Hull) -> Sketch {
+        let mut paint: Vec<Option<(u8, u8, u8)>> = vec![None; (PLATE_W * PLATE_H) as usize];
+        for p in &h.paint {
+            for y in p.y0.max(0)..=p.y1.min(PLATE_H - 1) {
+                for x in p.x0.max(0)..=p.x1.min(PLATE_W - 1) {
+                    paint[(y * PLATE_W + x) as usize] = Some(p.colour.rgb());
+                }
+            }
+        }
+        let mut lines = Vec::new();
+        let mut glyphs = Vec::new();
+        for pl in &h.pieces {
+            let pc = pl.piece();
+            let (w, ht) = pl.size();
+            let (x0, y0, x1, y1) = (pl.x as f64, pl.y as f64, (pl.x + w) as f64, (pl.y + ht) as f64);
+            let line = |a: (f64, f64), b: (f64, f64), barrel: bool| SketchLine { from: to_local(a.0, a.1), to: to_local(b.0, b.1), ink: pc.ink, barrel };
+            if pc.arena == Arena::Panel {
+                let (r, g, b) = pc.ink.rgb();
+                for (x, y, _) in pl.cells() {
+                    if (0..PLATE_W).contains(&x) && (0..PLATE_H).contains(&y) {
+                        paint[(y * PLATE_W + x) as usize] = Some((r / 2, g / 2, b / 2));
+                    }
+                }
+            }
+            match pc.arena {
+                Arena::Outline | Arena::Panel => {
+                    // inset half a cell so the line runs through the edge glyphs
+                    let (a, b, c, d) = (x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5);
+                    lines.push(line((a, b), (c, b), false));
+                    lines.push(line((c, b), (c, d), false));
+                    lines.push(line((c, d), (a, d), false));
+                    lines.push(line((a, d), (a, b), false));
+                }
+                Arena::Line => {
+                    if w >= ht {
+                        let ym = (y0 + y1) / 2.0;
+                        lines.push(line((x0, ym), (x1, ym), false));
+                    } else {
+                        let xm = (x0 + x1) / 2.0;
+                        lines.push(line((xm, y0), (xm, y1), false));
+                    }
+                }
+                Arena::Glyph(c) => {
+                    let (lx, ly) = to_local((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+                    glyphs.push((lx, ly, c, pc.ink));
+                }
+                Arena::Barrel(c) => {
+                    let stamp = pl.stamp();
+                    let at = stamp.iter().enumerate().find_map(|(dy, r)| r.chars().position(|ch| ch == '●').map(|dx| (dx as f64 + 0.5, dy as f64 + 0.5)));
+                    if let Some((dx, dy)) = at {
+                        lines.push(line((x0 + dx, y0), (x0 + dx, y0 + dy - 1.0), true));
+                        let (lx, ly) = to_local(x0 + dx, y0 + dy);
+                        glyphs.push((lx, ly, c, pc.ink));
+                    }
+                }
+                Arena::Fill => {
+                    for (x, y, _) in pl.cells() {
+                        if (0..PLATE_W).contains(&x) && (0..PLATE_H).contains(&y) {
+                            paint[(y * PLATE_W + x) as usize] = Some(pc.ink.rgb());
+                        }
+                    }
+                }
+                Arena::Nothing => {}
+            }
+        }
+        let mut reach: f64 = 0.0;
+        for l in &lines {
+            for (x, y) in [l.from, l.to] {
+                reach = reach.max(x.hypot(y));
+            }
+        }
+        for (i, c) in paint.iter().enumerate() {
+            if c.is_some() {
+                let (x, y) = to_local((i as i32 % PLATE_W) as f64 + 0.5, (i as i32 / PLATE_W) as f64 + 0.5);
+                reach = reach.max(x.hypot(y));
+            }
+        }
+        Sketch { paint, lines, glyphs, reach: reach + 0.05 }
+    }
+
+    /// The paint at a point in the rover's own metres.
+    pub fn paint_at(&self, lx: f64, ly: f64) -> Option<(u8, u8, u8)> {
+        let x = (MID_X + lx / CELL_M).floor() as i32;
+        let y = (MID_Y - ly / ROW_M).floor() as i32;
+        if (0..PLATE_W).contains(&x) && (0..PLATE_H).contains(&y) { self.paint[(y * PLATE_W + x) as usize] } else { None }
+    }
+}
+
 /// What each piece is, one line each, for `icewire --look`.
 pub fn legend(h: &Hull, d: &Design) -> String {
     let mut s = String::new();
@@ -752,11 +931,15 @@ pub fn legend(h: &Hull, d: &Design) -> String {
     s
 }
 
-/// A paint colour picked from a rover's name, so every rover has its own.
-fn auto_colour(name: &str) -> Colour {
+/// Paint picked from a rover's name, so every rover has its own: a hull
+/// colour, and on some a stripe down the middle.
+fn auto_colours(name: &str) -> (Colour, Option<Colour>) {
     const PICK: [Colour; 8] = [Colour::Blue, Colour::Rust, Colour::Green, Colour::Olive, Colour::Slate, Colour::Red, Colour::Navy, Colour::Amber];
+    const STRIPE: [Colour; 4] = [Colour::White, Colour::Amber, Colour::Grey, Colour::Ice];
     let h = name.bytes().fold(5381u32, |h, b| h.wrapping_mul(33) ^ b as u32);
-    PICK[(h % PICK.len() as u32) as usize]
+    let main = PICK[(h % PICK.len() as u32) as usize];
+    let stripe = STRIPE[((h >> 4) % STRIPE.len() as u32) as usize];
+    (main, ((h >> 8) % 3 != 0 && stripe != main).then_some(stripe))
 }
 
 #[cfg(test)]

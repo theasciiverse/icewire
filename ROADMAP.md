@@ -129,17 +129,19 @@ The design is `LOOKS.md`: a detailed glyph editor built from a library of
 pieces, a small Braille arena version made from the same pieces, and the
 build changing how the rover drives.
 
-- [ ] **Pieces and the hull.** A library of ready-made pieces, each with
+- [x] **Pieces and the hull.** A library of ready-made pieces, each with
       its editor drawing (a stamp of glyphs, facing up), its outline for the
       arena, the glyph it keeps there if any, and its twin when it has a
       side. A rover's hull is the pieces placed on a plate plus paint, in
       the `.rover` file. A rover with no hull gets one made from its parts,
       symmetric, so the built-in rovers look like themselves and drive as
       before.
-- [ ] **The arena drawn from the pieces.** Zoomed in (4x today) with a
-      camera that follows and scrolls, a marker for a rover off screen,
-      z to zoom out; rovers in Braille at any angle with paint under the
-      lines and their key pieces as glyphs.
+- [x] **The arena drawn from the pieces.** Zoomed in (4x today) with a
+      camera that follows your rover and frames both when the other is
+      near, an arrow on the edge for a rover off screen, z to zoom out
+      (2x, the whole arena); rovers at any angle with paint in quadrant
+      blocks, Braille outlines over it (treads as dark panels), headlights
+      and tail lights so the front shows, and their key pieces as glyphs.
 - [ ] **The hull editor.** The detailed plate beside the bench when the
       terminal is wide enough, else a second tab; pick, place, move and
       mirror pieces, paint, swap a part's piece for another of the same

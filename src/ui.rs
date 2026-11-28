@@ -8,7 +8,7 @@ use crate::design::{BENCH_H, BENCH_W, Part};
 use crate::geom;
 use crate::parts::{self, BOX_H, BOX_W, Category, Kind};
 use crate::route;
-use crate::sim::{RADIUS, Sim};
+use crate::sim::Sim;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -535,6 +535,7 @@ THE BENCH
 THE ARENA
   Space  pause      .  one tick at a time      f  faster      -  slower
   Tab    the live bench: every wire lit with its signal as the rover runs
+  z      zoom out, and round again: close up, half way, the whole arena
   r      run again                              Esc  stop and rewire
 
 LUA
@@ -1002,39 +1003,64 @@ fn bot_view(f: &mut Frame, app: &mut App, area: Rect) {
 
 // --------------------------------------------------------------- arena
 
-/// Cells per tile across and down; a tile is 8 by 8 Braille dots.
-const TW: i32 = 4;
-const TH: i32 = 2;
-const DPM: f64 = 8.0;
+/// The arena's scale: cells per metre across and down (a tile is a
+/// metre; cells are about twice as tall as wide), Braille dots per metre.
+#[derive(Clone, Copy)]
+struct Scale {
+    tw: i32,
+    th: i32,
+    dpm: f64,
+}
+
+impl Scale {
+    /// `zoom` times the old 4 by 2 cells a tile.
+    fn new(zoom: i32) -> Scale {
+        Scale { tw: 4 * zoom, th: 2 * zoom, dpm: 8.0 * zoom as f64 }
+    }
+}
 
 fn arena(f: &mut Frame, app: &App, area: Rect) {
     let Some(sim) = &app.sim else { return };
     let [main, feed, foot] = Layout::vertical([Constraint::Min(8), Constraint::Length(2), Constraint::Length(1)]).areas(area);
     let side_w = if area.width >= 90 { 28 } else { 24 };
     let [view, side] = Layout::horizontal([Constraint::Min(30), Constraint::Length(side_w)]).areas(main);
-    draw_map(f.buffer_mut(), sim, view);
+    draw_map(f.buffer_mut(), sim, view, crate::app::ZOOMS[app.zoom]);
     arena_side(f, app, sim, side);
     let ev: Vec<Line> = sim.events.iter().rev().take(2).map(|(t, m)| Line::from(vec![Span::styled(format!(" {:>6.1}s ", *t as f64 / 60.0), Style::default().fg(DIM)), Span::raw(m.clone())])).collect();
     f.render_widget(Paragraph::new(ev), feed);
     let keys: &[(&str, &str)] = if app.replay.is_some() {
-        &[("Space", "pause"), (".", "step"), ("←→", "skip 5 s"), ("f", "faster"), ("r", "from the start"), ("Esc", "leave")]
+        &[("Space", "pause"), (".", "step"), ("←→", "skip 5 s"), ("f", "faster"), ("z", "zoom"), ("r", "from the start"), ("Esc", "leave")]
     } else {
-        &[("Space", "pause"), (".", "step"), ("f", "faster"), ("Tab", "live wiring"), ("r", "again"), ("Esc", "stop")]
+        &[("Space", "pause"), (".", "step"), ("f", "faster"), ("z", "zoom"), ("Tab", "live wiring"), ("r", "again"), ("Esc", "stop")]
     };
     keys_line(f, foot, keys, app.msg.as_ref().map(|m| m.0.as_str()));
 }
 
-fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
+fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
+    let sc = Scale::new(zoom);
+    let (tw, th, dpm) = (sc.tw, sc.th, sc.dpm);
     let a = &sim.arena;
     let me = &sim.rovers[0].rover;
-    let (mw, mh) = (a.w * TW, a.h * TH);
+    let (mw, mh) = (a.w * tw, a.h * th);
     let (vw, vh) = (view.width as i32, view.height as i32);
     // camera in cells: on the rover, inside the map
     let cam = |pos: f64, scale: i32, view: i32, map: i32| -> i32 {
         if map <= view { -(view - map) / 2 } else { ((pos * scale as f64) as i32 - view / 2).clamp(0, map - view) }
     };
-    let ox = cam(me.x, TW, vw, mw);
-    let oy = cam(me.y, TH, vh, mh);
+    // on your rover; with another rover near enough to show both, towards
+    // the middle of the two, blending so the view never jumps
+    let (mut fx, mut fy) = (me.x, me.y);
+    if let Some(o) = sim.rovers.get(1).map(|e| &e.rover).filter(|o| o.fell.is_none()) {
+        let margin = 1.4;
+        let room_x = (vw as f64 / tw as f64 - margin).max(0.0);
+        let room_y = (vh as f64 / th as f64 - margin).max(0.0);
+        let fit = ((o.x - me.x).abs() / room_x).max((o.y - me.y).abs() / room_y);
+        let w = ((1.15 - fit) / 0.3).clamp(0.0, 1.0);
+        fx += (o.x - me.x) / 2.0 * w;
+        fy += (o.y - me.y) / 2.0 * w;
+    }
+    let ox = cam(fx, tw, vw, mw);
+    let oy = cam(fy, th, vh, mh);
     let ring = a.ring;
     for sy in 0..vh {
         for sx in 0..vw {
@@ -1044,11 +1070,11 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
                 cell.set_char(' ').set_bg(Color::Reset);
                 continue;
             }
-            let (tx, ty) = (cx.div_euclid(TW), cy.div_euclid(TH));
+            let (tx, ty) = (cx.div_euclid(tw), cy.div_euclid(th));
             if a.window.get((ty * a.w + tx) as usize).copied().unwrap_or(false) {
                 // the long window: night sky, and Jupiter's bands across the middle
                 let sky = Color::Rgb(10, 12, 26);
-                if cy % TH == TH - 1 {
+                if cy % th == th - 1 {
                     cell.set_char('▄').set_fg(WALL_EDGE).set_bg(sky);
                 } else {
                     let span = mw as f64;
@@ -1068,12 +1094,12 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
             }
             if a.solid(tx, ty) {
                 // walls: lit edge where they face open floor
-                let open_below = !a.solid(tx, ty + 1) && cy % TH == TH - 1;
+                let open_below = !a.solid(tx, ty + 1) && cy % th == th - 1;
                 cell.set_char(if open_below { '▄' } else { ' ' }).set_fg(WALL_EDGE).set_bg(WALL);
                 continue;
             }
             let i = (ty * a.w + tx) as usize;
-            let (wx, wy) = ((cx as f64 + 0.5) / TW as f64, (cy as f64 + 0.5) / TH as f64);
+            let (wx, wy) = ((cx as f64 + 0.5) / tw as f64, (cy as f64 + 0.5) / th as f64);
             if let Some((rx, ry, rr)) = ring
                 && (wx - rx).powi(2) + (wy - ry).powi(2) > rr * rr
             {
@@ -1092,7 +1118,7 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
                 };
                 cell.set_char(ch).set_fg(col);
                 // the checkpoint number in its middle tile
-                if k >= next && cx % TW == 1 && cy % TH == 0 {
+                if k >= next && cx % tw == tw / 4 && cy % th == th / 4 {
                     let cen = a.cp_centres[k - 1];
                     if (cen.0 - (tx as f64 + 0.5)).abs() < 0.6 && (cen.1 - (ty as f64 + 0.5)).abs() < 0.6 {
                         cell.set_char(char::from_digit(k as u32, 10).unwrap_or('?')).set_fg(if k == next { AMBER } else { DIM });
@@ -1104,11 +1130,13 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
                 cell.set_char('░').set_fg(GOOD);
                 continue;
             }
-            cell.set_char(' ').set_bg(Color::Reset);
+            // a faint mark at each tile corner, so the floor shows movement
+            let corner = zoom > 1 && cx % tw == 0 && cy % th == 0;
+            cell.set_char(if corner { '·' } else { ' ' }).set_fg(FAINT).set_bg(Color::Reset);
         }
     }
     let mut dots = Dots::new(view);
-    let to_dot = |x: f64, y: f64| (x * DPM - (ox * 2) as f64, y * DPM - (oy * 4) as f64);
+    let to_dot = |x: f64, y: f64| (x * dpm - (ox * 2) as f64, y * dpm - (oy * 4) as f64);
     // the ring's edge
     if let Some((rx, ry, rr)) = ring {
         let n = 240;
@@ -1134,6 +1162,15 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
         let (x1, y1) = to_dot(b.x1, b.y1);
         dots.line(x0, y0, x1, y1, Color::Rgb(150, 120, 60), 2);
     }
+    dots.render(buf);
+    // rovers, then shots over them
+    for (n, e) in sim.rovers.iter().enumerate() {
+        if e.rover.fell.is_some_and(|t| sim.tick > t + 30) {
+            continue;
+        }
+        draw_rover(buf, view, sc, (ox, oy), e, n, sim.tick);
+    }
+    let mut dots = Dots::new(view);
     // pellets, with a short tail
     for p in &sim.pellets {
         let (x, y) = to_dot(p.x, p.y);
@@ -1146,10 +1183,12 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
         let (gx, gy) = (l.x0 + (l.x1 - l.x0) * t, l.y0 + (l.y1 - l.y0) * t);
         let (sx, sy) = to_dot(gx, gy);
         dots.set(sx as i32, sy as i32, DIM);
-        let lift = 4.0 * t * (1.0 - t) * 14.0;
+        let lift = 4.0 * t * (1.0 - t) * 14.0 * zoom as f64;
         let (bx, by) = (sx as i32, (sy - lift) as i32);
-        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            dots.set(bx + dx, by + dy, Color::Rgb(230, 240, 255));
+        for dy in 0..zoom.max(2) {
+            for dx in 0..zoom.max(2) {
+                dots.set(bx + dx, by + dy, Color::Rgb(230, 240, 255));
+            }
         }
         let (tx, ty) = to_dot(l.x1, l.y1);
         dots.set(tx as i32, ty as i32, Color::Rgb(150, 70, 70));
@@ -1166,41 +1205,188 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect) {
         let n = if big { 24 } else { 8 };
         for k in 0..n {
             let a = k as f64 / n as f64 * geom::TAU;
-            dots.set((cx + geom::cos(a) * rr * DPM).round() as i32, (cy + geom::sin(a) * rr * DPM).round() as i32, if big { Color::Rgb(220, 235, 255) } else { AMBER });
+            dots.set((cx + geom::cos(a) * rr * dpm).round() as i32, (cy + geom::sin(a) * rr * dpm).round() as i32, if big { Color::Rgb(220, 235, 255) } else { AMBER });
         }
     }
-    // rovers
-    for (n, e) in sim.rovers.iter().enumerate() {
+    dots.render(buf);
+    // other rovers out of view: an arrow on the edge pointing at them
+    for e in sim.rovers.iter().skip(1) {
         let r = &e.rover;
-        if r.fell.is_some_and(|t| sim.tick > t + 30) {
+        if r.fell.is_some() {
             continue;
         }
-        let flash = r.hit_at.is_some_and(|t| sim.tick < t + 6);
-        let col = if r.stalled.is_some() {
-            Color::Rgb(70, 80, 90)
-        } else if flash {
+        let (x, y) = ((r.x * tw as f64) as i32 - ox, (r.y * th as f64) as i32 - oy);
+        if x >= 0 && y >= 0 && x < vw && y < vh {
+            continue;
+        }
+        let (cxv, cyv) = (vw as f64 / 2.0, vh as f64 / 2.0);
+        let (dx, dy) = (x as f64 - cxv, (y as f64 - cyv) * 2.0);
+        let ang = geom::heading_of(dx, dy).to_degrees().rem_euclid(360.0);
+        let arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][((ang + 22.5) / 45.0) as usize % 8];
+        let (ex, ey) = (x.clamp(0, vw - 1), y.clamp(0, vh - 1));
+        buf[(view.x + ex as u16, view.y + ey as u16)].set_char(arrow).set_fg(THEM);
+    }
+}
+
+/// The paint under one cell, in its four quarters.
+type Quads = [Option<(u8, u8, u8)>; 4];
+
+/// One rover, drawn from its sketch: paint in quadrant blocks, Braille
+/// lines over the paint, and its key pieces as glyphs on top.
+fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), e: &crate::sim::Entry, n: usize, tick: u32) {
+    use std::collections::HashMap;
+    let r = &e.rover;
+    let sk = &e.sketch;
+    let rgb = |c: (u8, u8, u8)| Color::Rgb(c.0, c.1, c.2);
+    let stalled = r.stalled.is_some();
+    let flash = r.hit_at.is_some_and(|t| tick < t + 6);
+    let team = if n == 0 { ME } else { THEM };
+    let ink = |i: crate::hull::Ink| -> Color {
+        if flash {
             Color::Rgb(255, 255, 255)
-        } else if n == 0 {
-            ME
+        } else if stalled {
+            Color::Rgb(80, 88, 96)
+        } else if i == crate::hull::Ink::Hull {
+            team
         } else {
-            THEM
-        };
-        let (cx, cy) = to_dot(r.x, r.y);
-        let rad = RADIUS * DPM;
-        let ri = rad.ceil() as i32 + 1;
-        for dy in -ri..=ri {
-            for dx in -ri..=ri {
-                let (px, py) = (cx.floor() as i32 + dx, cy.floor() as i32 + dy);
-                let (fx, fy) = (px as f64 + 0.5 - cx, py as f64 + 0.5 - cy);
-                if fx * fx + fy * fy <= rad * rad {
-                    dots.set(px, py, col);
+            rgb(i.rgb())
+        }
+    };
+    let dull = |c: (u8, u8, u8)| if stalled { ((c.0 as u16 / 3 + 25) as u8, (c.1 as u16 / 3 + 28) as u8, (c.2 as u16 / 3 + 32) as u8) } else { c };
+    let (s, c) = (geom::sin(r.h), geom::cos(r.h));
+    // world offset from the rover to its own metres, and back
+    let to_local = |dx: f64, dy: f64| (dx * c + dy * s, dx * s - dy * c);
+    let to_world = |lx: f64, ly: f64| (r.x + lx * c + ly * s, r.y + lx * s - ly * c);
+    let (tw, th) = (sc.tw as f64, sc.th as f64);
+    let (vw, vh) = (view.width as i32, view.height as i32);
+    let in_view = |x: i32, y: i32| x >= 0 && y >= 0 && x < vw && y < vh;
+    let reach = sk.reach;
+    let (x0, x1) = (((r.x - reach) * tw) as i32 - ox - 1, ((r.x + reach) * tw) as i32 - ox + 1);
+    let (y0, y1) = (((r.y - reach) * th) as i32 - oy - 1, ((r.y + reach) * th) as i32 - oy + 1);
+    // paint, four samples a cell
+    let mut paint: HashMap<(i32, i32), Quads> = HashMap::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if !in_view(x, y) {
+                continue;
+            }
+            let mut q = [None; 4];
+            for (i, (qx, qy)) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)].into_iter().enumerate() {
+                let wx = (x + ox) as f64 + qx;
+                let wy = (y + oy) as f64 + qy;
+                let (lx, ly) = to_local(wx / tw - r.x, wy / th - r.y);
+                q[i] = sk.paint_at(lx, ly).map(dull);
+            }
+            if q.iter().any(|v| v.is_some()) {
+                paint.insert((x, y), q);
+            }
+        }
+    }
+    // Braille lines, and barrels as glyphs where a glyph has their angle
+    let mut dots: HashMap<(i32, i32), (u8, Color)> = HashMap::new();
+    let mut glyphs: HashMap<(i32, i32), (char, Color)> = HashMap::new();
+    let heading = r.h.to_degrees().rem_euclid(360.0);
+    let barrel_glyph = [(0.0, '║'), (26.57, '╱'), (90.0, '═'), (153.43, '╲'), (180.0, '║'), (206.57, '╱'), (270.0, '═'), (333.43, '╲'), (360.0, '║')]
+        .into_iter()
+        .find(|(a, _)| (heading - a).abs() <= 8.0)
+        .map(|(_, g)| g);
+    for l in &sk.lines {
+        let (ax, ay) = to_world(l.from.0, l.from.1);
+        let (bx, by) = to_world(l.to.0, l.to.1);
+        let len = ((bx - ax).hypot(by - ay) * sc.dpm * 2.0).ceil().max(1.0) as i32;
+        let col = ink(l.ink);
+        if l.barrel && sc.tw >= 8 && barrel_glyph.is_some() {
+            let g = barrel_glyph.unwrap_or('║');
+            for k in 0..=len {
+                let t = k as f64 / len as f64;
+                let (wx, wy) = (ax + (bx - ax) * t, ay + (by - ay) * t);
+                let cell = ((wx * tw).floor() as i32 - ox, (wy * th).floor() as i32 - oy);
+                glyphs.insert(cell, (g, col));
+            }
+            continue;
+        }
+        for k in 0..=len {
+            let t = k as f64 / len as f64;
+            let (wx, wy) = (ax + (bx - ax) * t, ay + (by - ay) * t);
+            let dx = (wx * sc.dpm).floor() as i32 - ox * 2;
+            let dy = (wy * sc.dpm).floor() as i32 - oy * 4;
+            const BITS: [[u8; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+            let cell = dots.entry((dx.div_euclid(2), dy.div_euclid(4))).or_insert((0, col));
+            cell.0 |= BITS[dx.rem_euclid(2) as usize][dy.rem_euclid(4) as usize];
+            cell.1 = col;
+        }
+    }
+    // key pieces: a glyph each, spread out when two want one cell; too
+    // small to read when zoomed out
+    if sc.tw >= 8 {
+        for &(lx, ly, g, i) in &sk.glyphs {
+            let (wx, wy) = to_world(lx, ly);
+            let (fx, fy) = (wx * tw - ox as f64, wy * th - oy as f64);
+            let mut at = (fx.floor() as i32, fy.floor() as i32);
+            if glyphs.contains_key(&at) {
+                let mut best = None;
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        let p = (at.0 + dx, at.1 + dy);
+                        if glyphs.contains_key(&p) {
+                            continue;
+                        }
+                        let d = (p.0 as f64 + 0.5 - fx).powi(2) + ((p.1 as f64 + 0.5 - fy) * 2.0).powi(2);
+                        if best.is_none_or(|(bd, _)| d < bd) {
+                            best = Some((d, p));
+                        }
+                    }
+                }
+                match best {
+                    Some((_, p)) => at = p,
+                    None => continue,
+                }
+            }
+            glyphs.insert(at, (g, ink(i)));
+        }
+    }
+    // compose, cell by cell
+    let mut cells: Vec<(i32, i32)> = paint.keys().chain(dots.keys()).chain(glyphs.keys()).copied().filter(|&(x, y)| in_view(x, y)).collect();
+    cells.sort_unstable();
+    cells.dedup();
+    for (x, y) in cells {
+        let q = paint.get(&(x, y)).copied().unwrap_or([None; 4]);
+        let mut counts: Vec<((u8, u8, u8), usize)> = Vec::new();
+        for v in q.iter().flatten() {
+            match counts.iter_mut().find(|(c, _)| c == v) {
+                Some(e) => e.1 += 1,
+                None => counts.push((*v, 1)),
+            }
+        }
+        counts.sort_by(|a, b| b.1.cmp(&a.1));
+        let under = counts.first().filter(|_| q.iter().flatten().count() >= 2).map(|(c, _)| rgb(*c));
+        let cell = &mut buf[(view.x + x as u16, view.y + y as u16)];
+        if let Some((g, col)) = glyphs.get(&(x, y)) {
+            cell.set_char(*g).set_fg(*col);
+            if let Some(b) = under {
+                cell.set_bg(b);
+            }
+        } else if let Some((bits, col)) = dots.get(&(x, y)) {
+            cell.set_char(char::from_u32(0x2800 + *bits as u32).unwrap_or(' ')).set_fg(*col);
+            if let Some(b) = under {
+                cell.set_bg(b);
+            }
+        } else if let Some(&(top, _)) = counts.first() {
+            // quadrant blocks: the commonest paint in front, the next behind
+            let mask: usize = q.iter().enumerate().filter(|(_, v)| **v == Some(top)).map(|(i, _)| 1 << i).sum();
+            const QUAD: [char; 16] = [' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛', '▗', '▚', '▐', '▜', '▄', '▙', '▟', '█'];
+            if mask == 15 {
+                // a whole cell of paint is its background, so sparks and
+                // shots drawn over it keep it
+                cell.set_char(' ').set_bg(rgb(top));
+            } else {
+                cell.set_char(QUAD[mask]).set_fg(rgb(top));
+                if let Some(&(second, _)) = counts.get(1) {
+                    cell.set_bg(rgb(second));
                 }
             }
         }
-        let (hx, hy) = geom::dir(r.h);
-        dots.line(cx, cy, cx + hx * rad * 1.9, cy + hy * rad * 1.9, col, 1);
     }
-    dots.render(buf);
 }
 
 fn bar(v: f64, w: usize) -> String {
@@ -1448,6 +1634,60 @@ mod tests {
             s.push('\n');
         }
         s
+    }
+
+    /// The screen in true colour, for eyes: ICEWIRE_SNAP=folder cargo test
+    /// arena_snapshots -- --ignored, then tools/looks/ansi2png.py.
+    fn screen_ansi(app: &mut App, w: u16, h: u16) -> String {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|f| draw(f, app)).unwrap();
+        let buf = t.backend().buffer();
+        let mut s = String::new();
+        for y in 0..h {
+            for x in 0..w {
+                let c = &buf[(x, y)];
+                if let Color::Rgb(r, g, b) = c.fg {
+                    s.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
+                }
+                if let Color::Rgb(r, g, b) = c.bg {
+                    s.push_str(&format!("\x1b[48;2;{r};{g};{b}m"));
+                }
+                s.push_str(c.symbol());
+                s.push_str("\x1b[0m");
+            }
+            s.push('\n');
+        }
+        s
+    }
+
+    #[test]
+    #[ignore]
+    fn arena_snapshots() {
+        let Ok(dir) = std::env::var("ICEWIRE_SNAP") else { return };
+        let mut app = App::new(false);
+        for (rover, ch) in [(crate::design::KETTLE, "dome"), (crate::design::COMET, "ring-hall")] {
+            app.design = crate::design::Design::from_text(rover).unwrap();
+            app.ch = challenge::by_id(ch).unwrap();
+            app.screen = Screen::Bench;
+            app.run();
+            let mut shot = 0;
+            for t in 1..=600 {
+                app.tick();
+                if (500..=600).contains(&t) && t % 10 == 0 {
+                    // the first corner: rovers at in-between angles
+                    std::fs::write(format!("{dir}/{ch}-turn-{t}.ansi"), screen_ansi(&mut app, 120, 36)).unwrap();
+                }
+                if t % 100 == 0 {
+                    for z in 0..crate::app::ZOOMS.len() {
+                        app.zoom = z;
+                        std::fs::write(format!("{dir}/{ch}-{shot:02}-z{}.ansi", crate::app::ZOOMS[z]), screen_ansi(&mut app, 120, 36)).unwrap();
+                    }
+                    app.zoom = 0;
+                    shot += 1;
+                }
+            }
+            app.stop();
+        }
     }
 
     #[test]
