@@ -2,9 +2,10 @@
 //! need not be deterministic, so a replay keeps positions, not inputs.
 //!
 //! ```text
-//! icewire replay 1
+//! icewire replay 2
 //! challenge boiler-room
 //! rover 0 Dodger
+//! hull 0 piece tread at 3 5 part 6   each rover's body (a piece or paint line)
 //! rover 1 Sprocket
 //! f 2                       a frame, at this tick
 //! r 0 x y heading charge a  a rover: active, s(talled) or f(allen)
@@ -19,7 +20,9 @@ use crate::challenge;
 use crate::design::Design;
 use crate::sim::{Lob, Pellet, Sim};
 
-pub const FORMAT: &str = "icewire replay 1";
+pub const FORMAT: &str = "icewire replay 2";
+/// Replays from before rovers had bodies; they play with plain hulls.
+const FORMAT_OLD: &str = "icewire replay 1";
 /// A frame every this many ticks.
 pub const EVERY: u32 = 2;
 
@@ -38,6 +41,9 @@ impl Recorder {
         let mut text = format!("{FORMAT}\nchallenge {}\n", sim.ch.id);
         for (i, e) in sim.rovers.iter().enumerate() {
             text.push_str(&format!("rover {i} {}\n", e.design.name));
+            for line in e.design.look().to_lines() {
+                text.push_str(&format!("hull {i} {line}\n"));
+            }
         }
         let mut r = Recorder { text, events: 0 };
         r.frame(sim);
@@ -96,6 +102,8 @@ pub struct Frame {
 pub struct Replay {
     pub challenge: usize,
     pub names: Vec<String>,
+    /// Each rover's body, where the replay has one.
+    pub hulls: Vec<Option<crate::hull::Hull>>,
     pub frames: Vec<Frame>,
     pub events: Vec<(u32, String)>,
     pub result: String,
@@ -104,10 +112,12 @@ pub struct Replay {
 impl Replay {
     pub fn parse(text: &str) -> Result<Replay, String> {
         let mut lines = text.lines();
-        if lines.next().map(str::trim) != Some(FORMAT) {
-            return Err("not an Icewire replay".into());
+        match lines.next().map(str::trim) {
+            Some(FORMAT) | Some(FORMAT_OLD) => {}
+            Some(l) if l.starts_with("icewire replay") => return Err("made by a newer Icewire".into()),
+            _ => return Err("not an Icewire replay".into()),
         }
-        let mut rp = Replay { challenge: 0, names: Vec::new(), frames: Vec::new(), events: Vec::new(), result: String::new() };
+        let mut rp = Replay { challenge: 0, names: Vec::new(), hulls: Vec::new(), frames: Vec::new(), events: Vec::new(), result: String::new() };
         let mut cur: Option<Frame> = None;
         for (n, line) in lines.enumerate() {
             let err = || format!("line {}: cannot read {line:?}", n + 2);
@@ -118,6 +128,13 @@ impl Replay {
                 Some("rover") => {
                     w.next();
                     rp.names.push(w.collect::<Vec<_>>().join(" "));
+                    rp.hulls.push(None);
+                }
+                Some("hull") => {
+                    let i: usize = w.next().and_then(|x| x.parse().ok()).ok_or_else(err)?;
+                    let words: Vec<&str> = w.collect();
+                    let h = rp.hulls.get_mut(i).ok_or_else(err)?;
+                    h.get_or_insert_with(crate::hull::Hull::default).read_line(&words).map_err(|e| format!("line {}: {e}", n + 2))?;
                 }
                 Some("f") => {
                     if let Some(fr) = cur.take() {
@@ -163,8 +180,16 @@ impl Replay {
 
     /// A sim to draw the replay with: the right arena and names, no brains.
     pub fn stage(&self) -> Sim {
-        let names = self.names.iter().map(|n| Design::blank(n)).map(|mut d| {
+        let names = self.names.iter().enumerate().map(|(i, n)| {
+            let mut d = Design::blank(n);
             d.parts.clear();
+            // the body as it was, its pieces no longer tied to parts
+            d.hull = self.hulls.get(i).cloned().flatten().map(|mut h| {
+                for p in &mut h.pieces {
+                    p.part = None;
+                }
+                h
+            });
             d
         });
         Sim::with(self.challenge, names.collect(), crate::sim::BOT_TIMEOUT)
@@ -225,6 +250,20 @@ mod tests {
         }
         assert_eq!(stage.tick, s.tick);
         assert!(stage.events.len() > 2);
+        // the rovers' bodies came along: Kettle's turret, mortar and dishes
+        let keys: Vec<&str> = stage.rovers[1].design.look().pieces.iter().map(|p| p.key).collect();
+        assert!(keys.contains(&"gun") && keys.contains(&"lobber") && keys.contains(&"radar"), "{keys:?}");
+        assert_eq!(stage.rovers[1].sketch, crate::hull::Sketch::of(&{
+            let mut h = Design::from_text(KETTLE).unwrap().look();
+            for p in &mut h.pieces {
+                p.part = None;
+            }
+            h
+        }));
+        // a replay from before bodies still plays
+        let old = text.replacen(FORMAT, FORMAT_OLD, 1).lines().filter(|l| !l.starts_with("hull ")).collect::<Vec<_>>().join("\n");
+        assert!(Replay::parse(&old).is_ok());
+        assert!(Replay::parse("icewire replay 9\n").err().is_some_and(|e| e.contains("newer")));
         assert!(Replay::parse("hello").is_err());
     }
 }
