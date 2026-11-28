@@ -123,9 +123,11 @@ personal history with the game is worth mentioning in any outreach.)
 
 ## Status
 
-0.4.0, the open bot port, built 2026-11-23 on rover, after 0.1.0 (the
-bench and the arena), 0.2.0 (the league) and 0.3.0 (Lua). 1.0.0 waits on
-David playing it
+0.6.0, rovers built from pieces, built 2026-11-28 (design in `LOOKS.md`):
+a hull editor beside the bench, the arena drawn from the pieces, and the
+build driving the rover; after 0.1.0 (the bench and the arena), 0.2.0
+(the league), 0.3.0 (Lua), 0.4.0 (the open bot port) and 0.5.0 (watch and
+learn). 1.0.0 waits on David playing it
 (see `ROADMAP.md` for what each version brings, `README.md` for play).
 Conceived 2026-07-02, scout camp. Renamed from RoverMind to Icewire, 2026-07-08.
 
@@ -135,7 +137,7 @@ Icewire uses no MindRover name, text, art, component names or levels, so
 it does not wait on the CogniToy rights research; that research matters
 only if we ever want the MindRover name or content itself.
 
-## Code (0.5.0)
+## Code (0.6.0)
 
 Rust 2024 + Ratatui 0.30, `log`, `env_logger`, and `mlua` with Lua 5.4
 vendored (built from source by `cc`, so no system Lua), `libc` on Unix

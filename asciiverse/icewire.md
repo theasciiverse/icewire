@@ -10,9 +10,17 @@ Every part is a box on your bench, and every wire finds its own way
 round them. Press Tab while your rover runs and the whole bench lights
 up, each wire glowing with the signal running through it: there is the
 ranger's number dropping under 3, there is the compare flipping on,
-there go the tracks easing off for the corner. Out in the arena your
-rover slides across the ice in Braille, its sensor beams feeling ahead
-and its trail curling behind.
+there go the tracks easing off for the corner.
+
+Beside the wiring sits the rover's body, built from pieces you pick and
+place: treads with their road wheels, wheels or skis, a turret, a slush
+mortar, a radar dish, eyes for the rangers, and fins, lights, a spoiler
+or a rooftop beacon just because. Paint it any of twelve colours. Where an
+eye sits is where it looks, and the build drives: a heavy rover is slow
+off the mark and hard to shove, wheels slide on the ice, and weight off
+the middle pulls it to one side. Out in the arena your rover crosses the
+ice in its own paint, treads rolling, eyes lighting as they see, the
+turret flashing as it fires.
 
 ## The night league
 

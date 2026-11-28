@@ -123,7 +123,7 @@ Every version ends with a report saying what to try first.
   geometrically with each wire ending on its input's row. Long chains wrap
   into bands; a rover too big to arrange is left as it is. u undoes it.
 
-## 0.6.0: rovers built from pieces (planned 2026-11-28)
+## 0.6.0: rovers built from pieces (built 2026-11-28)
 
 The design is `LOOKS.md`: a detailed glyph editor built from a library of
 pieces, a small Braille arena version made from the same pieces, and the
@@ -157,6 +157,11 @@ build changing how the rover drives.
       pad was left out: r runs the rover in any challenge straight from
       the hull, and a pad would have been a challenge woven through the
       league, records and lists for little more.
+
+Also in 0.6.0: replays keep each rover's body; a Lua rover with a hull
+of its own may use only what the hull carries; the garage shows each
+rover in its body; hits scorch the paint; a lens, a radar mast and a
+cupola to swap to.
 
 ## 1.0.0
 
