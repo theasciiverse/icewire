@@ -716,6 +716,9 @@ pub struct Mark {
     pub colour: Colour,
 }
 
+/// Paint schemes for the hull plate, in two colours.
+pub const SCHEMES: [&str; 7] = ["solid", "centre stripe", "twin stripes", "nose band", "split", "chequer", "camouflage"];
+
 /// Glyphs for drawing by hand that are hard to type.
 pub const INK_GLYPHS: &[char] = &[
     '─', '│', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼', '═', '║', '╔', '╗', '╚', '╝', '╱', '╲', '╳', '▀', '▄', '█', '▌', '▐', '░', '▒', '▓', '●', '○', '◆', '◇', '■', '□', '▲', '▼', '◀', '▶', '★', '☆', '♦', '♥', '♣', '♠', '•', '·', '°', '×', '≈', '∞',
@@ -782,6 +785,33 @@ impl Hull {
         }
         let mine: std::collections::HashSet<(i32, i32)> = p.cells().into_iter().map(|(x, y, _)| (x, y)).collect();
         self.pieces.iter().enumerate().filter(|(i, o)| Some(*i) != skip && !o.piece().base).all(|(_, o)| o.cells().iter().all(|(x, y, _)| !mine.contains(&(*x, *y))))
+    }
+
+    /// Paints the hull plate in scheme `n` of SCHEMES, in colours a and b.
+    pub fn scheme(&mut self, n: usize, a: Colour, b: Colour) {
+        let mut g = self.paint_grid();
+        let (x0, y0, x1, y1) = (8, 6, 30, 20);
+        let mid = (x0 + x1) / 2;
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let second = match n % SCHEMES.len() {
+                    0 => false,
+                    1 => (mid - 1..=mid + 1).contains(&x),
+                    2 => (mid - 4..=mid - 3).contains(&x) || (mid + 3..=mid + 4).contains(&x),
+                    3 => y <= y0 + 3,
+                    4 => x > mid,
+                    5 => ((x - x0) / 4 + (y - y0) / 2) % 2 == 1,
+                    _ => {
+                        // blotches, the same every time
+                        let h = (x * 73 + y * 151 + (x / 3) * (y / 2) * 37) % 97;
+                        let near = ((x / 3 * 31 + y / 2 * 17) % 5) < 2;
+                        near && h % 3 != 0
+                    }
+                };
+                g[(y * PLATE_W + x) as usize] = Some(if second { b } else { a });
+            }
+        }
+        self.set_paint_grid(&g);
     }
 
     /// Draws a glyph by hand at a cell, or (None) rubs it out.
@@ -1494,6 +1524,21 @@ mod tests {
         assert_eq!(side_of(&p(18, 19)), Mount::Tail);
         assert_eq!(side_of(&p(9, 12)), Mount::Left);
         assert_eq!(side_of(&p(28, 12)), Mount::Right);
+    }
+
+    #[test]
+    fn schemes_paint_the_whole_plate() {
+        for n in 0..SCHEMES.len() {
+            let mut h = Hull::auto(&Design::blank("x"));
+            h.scheme(n, Colour::Blue, Colour::Amber);
+            let g = h.paint_grid();
+            let inside: Vec<Option<Colour>> = (6..=20).flat_map(|y| (8..=30).map(move |x| (x, y))).map(|(x, y)| g[(y * PLATE_W + x) as usize]).collect();
+            assert!(inside.iter().all(|c| c.is_some()), "{}", SCHEMES[n]);
+            assert_eq!(inside.iter().any(|c| *c == Some(Colour::Amber)), n != 0, "{}", SCHEMES[n]);
+            if let Ok(dir) = std::env::var("ICEWIRE_SNAP") {
+                std::fs::write(format!("{dir}/scheme-{n}.ansi"), ansi(&h)).unwrap();
+            }
+        }
     }
 
     #[test]

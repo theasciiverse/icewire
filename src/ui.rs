@@ -567,7 +567,7 @@ THE HULL
   m               mirror it            M   a mirrored copy on the other side
   v               swap a part's body for another kind (treads, wheels, skis)
   x               take a piece off     Tab jump from piece to piece
-  p               paint: Space brush up and down, Enter one cell, f fill, [ ] colour, i pick the colour under the cursor, p done
+  p               paint: Space brush up and down, Enter one cell, f fill, s a scheme for the whole hull (stripes, a band, chequer, camouflage), [ ] colour, i pick the colour under the cursor, p done
   g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done
   Where a sensor sits is where it looks: an eye put on the right side is a right ranger, and setting its mount on the bench moves it. While a rover's hull is made from its parts, every part places itself; once you change the hull it is yours, and each part you add asks to be placed (Enter takes the suggested spot). A part with no body stops the rover from running.
   Mouse: click a piece to pick it up, drag it, let go to put it down; right-click takes it off; in paint mode, click and drag to paint.
@@ -802,7 +802,7 @@ fn hull_keys(app: &App) -> &'static [(&'static str, &'static str)] {
     } else if app.hull.ink.is_some() {
         &[("type", "write"), ("Tab", "glyph"), ("Enter", "stamp it"), ("PgUp PgDn", "colour"), ("Bksp", "rub out"), ("Esc", "done")]
     } else if app.hull.paint.is_some() {
-        &[("arrows", "move"), ("Space", "brush up/down"), ("Enter", "dab"), ("f", "fill"), ("[ ]", "colour"), ("i", "pick colour"), ("p", "done")]
+        &[("arrows", "move"), ("Space", "brush up/down"), ("Enter", "dab"), ("f", "fill"), ("s", "scheme"), ("[ ]", "colour"), ("i", "pick colour"), ("p", "done")]
     } else if app.hull.carry.is_some() {
         &[("arrows", "move it"), ("Enter", "put down"), ("m", "mirror"), ("Esc", "drop")]
     } else {

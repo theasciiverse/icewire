@@ -42,6 +42,8 @@ pub struct HullEdit {
     /// Drawing glyphs by hand: the palette glyph picked, and the colour (an
     /// index into COLOURS).
     pub ink: Option<(usize, usize)>,
+    /// The paint scheme s last laid on.
+    pub scheme: usize,
     /// Where the plate was last drawn: its area and the plate cell at its
     /// top left (for the mouse).
     pub area: Rect,
@@ -177,6 +179,24 @@ impl App {
                     self.hull_mut().fill(x, y, c);
                     self.changed();
                     self.say(format!("Filled with {}", brush_name(c)));
+                }
+                KeyCode::Char('s') => {
+                    // the next scheme, in the brush's colour and one that
+                    // stands out from it
+                    let Some(a) = brushes()[b] else {
+                        self.say("Pick a colour first ([ ]): the scraper has no scheme");
+                        return;
+                    };
+                    let contrast = match a {
+                        Colour::White | Colour::Ice | Colour::Amber | Colour::Grey => Colour::Navy,
+                        _ => Colour::Amber,
+                    };
+                    self.checkpoint();
+                    self.hull.scheme = (self.hull.scheme + 1) % hull::SCHEMES.len();
+                    let n = self.hull.scheme;
+                    self.hull_mut().scheme(n, a, contrast);
+                    self.changed();
+                    self.say(format!("Scheme: {} in {} and {} (s for the next)", hull::SCHEMES[n], a.key(), contrast.key()));
                 }
                 KeyCode::Char('i') => {
                     // pick up the colour under the cursor

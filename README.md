@@ -126,7 +126,7 @@ it; then it is yours, and a part you add asks to be placed.
 | m, M | mirror it; a mirrored copy on the other side |
 | v | swap a part's body for another of the same kind |
 | x | take a piece off |
-| p | paint: Space brush, Enter dab, f fill, [ ] colour, i pick a colour |
+| p | paint: Space brush, Enter dab, f fill, s a scheme (stripes, band, chequer, camouflage), [ ] colour, i pick a colour |
 | g | draw by hand: type a name, a number or art on the plate; Tab and Enter for glyphs hard to type |
 | b | back to the wiring |
 
