@@ -437,7 +437,7 @@ mod tests {
             d
         }
 
-        fn script(dir: &PathBuf, body: &str) -> String {
+        fn script(dir: &std::path::Path, body: &str) -> String {
             let p = dir.join("bot.sh");
             std::fs::write(&p, format!("read hello\nwhile read l; do [ \"$l\" = end ] && break; done\n{body}")).unwrap();
             format!("sh {}", p.display())

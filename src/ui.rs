@@ -605,8 +605,6 @@ fn help(f: &mut Frame, app: &App, area: Rect) {
 
 // --------------------------------------------------------------- bench
 
-/// Draws one part box. `off` maps bench cells to the screen.
-#[allow(clippy::too_many_arguments)]
 /// Each category's box lines, so parts tell apart by shape as well as
 /// colour, and none uses the wires' thin line: sensors rounded, logic
 /// double, drive heavy, weapons heavy top and bottom with thin sides.
@@ -621,6 +619,8 @@ fn box_lines(c: Category) -> [&'static str; 6] {
     }
 }
 
+/// Draws one part box. `off` maps bench cells to the screen.
+#[allow(clippy::too_many_arguments)]
 fn draw_box(buf: &mut Buffer, clip: Rect, p: &Part, off: (i32, i32), label: &str, live: Option<f64>, selected: bool, bad: bool) {
     let (x, y) = (p.x - off.0, p.y - off.1);
     let col = if bad {

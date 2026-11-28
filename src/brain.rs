@@ -246,10 +246,9 @@ wire 1 to 6 fire
 ",
         );
         let mut b = Brain::new(&d);
-        let mut tick = 0;
         let mut last = Drive::default();
-        for bump in [1.0, 0.0, 1.0, 1.0, 0.0, 1.0] {
-            tick += 1;
+        for (n, bump) in [1.0, 0.0, 1.0, 1.0, 0.0, 1.0].into_iter().enumerate() {
+            let tick = n + 1;
             // the compass reads 10 times the tick; the weapons say loaded
             last = b.step(&d, |i| match i {
                 0 => bump,
