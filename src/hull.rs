@@ -46,6 +46,8 @@ pub enum Ink {
     Light,
     Headlight,
     Aerial,
+    Trim,
+    Beacon,
 }
 
 /// Which way a piece points, for pieces drawn differently on each side.
@@ -135,6 +137,8 @@ impl Ink {
             Ink::Light => (255, 80, 60),
             Ink::Headlight => (255, 240, 190),
             Ink::Aerial => (190, 215, 230),
+            Ink::Trim => (150, 165, 180),
+            Ink::Beacon => (255, 175, 40),
         }
     }
 }
@@ -424,6 +428,76 @@ pub static LIBRARY: &[Piece] = &[
         arena: Arena::Fill,
     },
     Piece {
+        key: "hatch",
+        name: "Hatch",
+        body_of: &[],
+        ink: Ink::Trim,
+        accent: None,
+        stamps: &[&["┌──┐", "│▒▒│", "└──┘"]],
+        base: false,
+        arena: Arena::Nothing,
+    },
+    Piece {
+        key: "vent",
+        name: "Vent",
+        body_of: &[],
+        ink: Ink::Trim,
+        accent: None,
+        stamps: &[&["≡≡≡"]],
+        base: false,
+        arena: Arena::Nothing,
+    },
+    Piece {
+        key: "grille",
+        name: "Grille",
+        body_of: &[],
+        ink: Ink::Trim,
+        accent: None,
+        stamps: &[&["╪╪╪╪╪"]],
+        base: false,
+        arena: Arena::Nothing,
+    },
+    Piece {
+        key: "spotlight",
+        name: "Spotlight",
+        body_of: &[],
+        ink: Ink::Headlight,
+        accent: None,
+        stamps: &[&["▗▖", "▝▘"]],
+        base: false,
+        arena: Arena::Fill,
+    },
+    Piece {
+        key: "beacon",
+        name: "Rooftop beacon",
+        body_of: &[],
+        ink: Ink::Beacon,
+        accent: None,
+        stamps: &[&["▄█▄", "▀▀▀"]],
+        base: false,
+        arena: Arena::Fill,
+    },
+    Piece {
+        key: "spoiler",
+        name: "Tail spoiler",
+        body_of: &[],
+        ink: Ink::Fin,
+        accent: None,
+        stamps: &[&["▄▄▄▄▄▄▄▄▄▄▄", "▀█▀▀▀▀▀▀▀█▀"]],
+        base: false,
+        arena: Arena::Fill,
+    },
+    Piece {
+        key: "flag",
+        name: "Pennant",
+        body_of: &[],
+        ink: Ink::Fin,
+        accent: Some(("│┴", Ink::Aerial)),
+        stamps: &[&["│◤", "│.", "│.", "┴."]],
+        base: false,
+        arena: Arena::Line,
+    },
+    Piece {
         key: "aerial",
         name: "Aerial",
         body_of: &[],
@@ -711,45 +785,182 @@ impl Hull {
             _ => 9,
         });
         for part in order {
-            let face = if part.kind.mounts().is_empty() { Face::N } else { Face::of(part.mount) };
-            let key = match part.kind {
-                Kind::Bumper if part.mount == Mount::All => "bumper-ring",
-                Kind::Bumper => "bumper",
-                Kind::Whisker => "whisker",
-                Kind::Ranger => "eye",
-                Kind::PelletGun => "gun",
-                Kind::Lobber => "lobber",
-                Kind::Radar => "radar",
-                Kind::Compass => "compass",
-                Kind::Gauge => "gauge",
-                Kind::Gyro => "gyro",
-                _ => continue,
-            };
-            let mut p = Placed { key, x: 0, y: 0, face, mirror: false, part: Some(part.id) };
-            for (x, y) in spots(key, face) {
-                p.x = x;
-                p.y = y;
-                if h.fits(&p, None) {
-                    h.pieces.push(p.clone());
-                    p.part = None;
-                    break;
-                }
-            }
-            if p.part.is_some() {
-                // no preferred spot was free: the first free cell inside the hull
-                'search: for y in 7..20 {
-                    for x in 9..30 {
-                        p.x = x;
-                        p.y = y;
-                        if h.fits(&p, None) {
-                            h.pieces.push(p.clone());
-                            break 'search;
-                        }
-                    }
-                }
+            if let Some(p) = h.suggest(part.kind, part.mount, Some(part.id)) {
+                h.pieces.push(p);
             }
         }
         h
+    }
+
+    /// Where a body for a part of this kind and mount would go: its piece
+    /// at the best free spot for its side, else the first free spot inside
+    /// the hull. None if there is no room.
+    pub fn suggest(&self, kind: Kind, mount: Mount, part: Option<u32>) -> Option<Placed> {
+        let key = piece_for(kind, mount)?;
+        let face = if kind.mounts().is_empty() { Face::N } else { Face::of(mount) };
+        let mut p = Placed { key, x: 0, y: 0, face, mirror: false, part };
+        for (x, y) in spots(key, face) {
+            p.x = x;
+            p.y = y;
+            if self.fits(&p, None) {
+                return Some(p);
+            }
+        }
+        self.free_spot(p, 7..20, 9..30)
+    }
+
+    /// The first spot in these rows and columns where `p` fits.
+    fn free_spot(&self, mut p: Placed, rows: std::ops::Range<i32>, cols: std::ops::Range<i32>) -> Option<Placed> {
+        for y in rows {
+            for x in cols.clone() {
+                p.x = x;
+                p.y = y;
+                if self.fits(&p, None) {
+                    return Some(p);
+                }
+            }
+        }
+        None
+    }
+
+    /// The parts of `d` that need a body and have none on this hull.
+    pub fn unplaced(&self, d: &Design) -> Vec<u32> {
+        d.parts.iter().filter(|p| p.kind.needs_body() && !self.pieces.iter().any(|q| q.part == Some(p.id))).map(|p| p.id).collect()
+    }
+
+    /// The placed piece covering a plate cell, topmost first, bases last.
+    pub fn piece_at(&self, x: i32, y: i32) -> Option<usize> {
+        let hit = |i: &usize| self.pieces[*i].cells().iter().any(|&(cx, cy, _)| (cx, cy) == (x, y));
+        let order: Vec<usize> = (0..self.pieces.len()).rev().collect();
+        order.iter().copied().filter(|i| !self.pieces[*i].piece().base).find(hit).or_else(|| order.iter().copied().find(hit))
+    }
+
+    /// The paint as one colour (or none) per cell.
+    pub fn paint_grid(&self) -> Vec<Option<Colour>> {
+        let mut g = vec![None; (PLATE_W * PLATE_H) as usize];
+        for p in &self.paint {
+            for y in p.y0.max(0)..=p.y1.min(PLATE_H - 1) {
+                for x in p.x0.max(0)..=p.x1.min(PLATE_W - 1) {
+                    g[(y * PLATE_W + x) as usize] = Some(p.colour);
+                }
+            }
+        }
+        g
+    }
+
+    /// Sets the paint from one colour per cell, as few rectangles as a
+    /// greedy pass finds (rows first, then grown down).
+    pub fn set_paint_grid(&mut self, g: &[Option<Colour>]) {
+        let mut done = vec![false; g.len()];
+        let mut out = Vec::new();
+        let at = |x: i32, y: i32| (y * PLATE_W + x) as usize;
+        for y in 0..PLATE_H {
+            for x in 0..PLATE_W {
+                let Some(c) = g[at(x, y)] else { continue };
+                if done[at(x, y)] {
+                    continue;
+                }
+                let mut x1 = x;
+                while x1 + 1 < PLATE_W && g[at(x1 + 1, y)] == Some(c) && !done[at(x1 + 1, y)] {
+                    x1 += 1;
+                }
+                let mut y1 = y;
+                while y1 + 1 < PLATE_H && (x..=x1).all(|xx| g[at(xx, y1 + 1)] == Some(c) && !done[at(xx, y1 + 1)]) {
+                    y1 += 1;
+                }
+                for yy in y..=y1 {
+                    for xx in x..=x1 {
+                        done[at(xx, yy)] = true;
+                    }
+                }
+                out.push(Paint { colour: c, x0: x, y0: y, x1, y1 });
+            }
+        }
+        self.paint = out;
+    }
+
+    /// Paints one cell (None scrapes it bare).
+    pub fn paint_cell(&mut self, x: i32, y: i32, c: Option<Colour>) {
+        if !(0..PLATE_W).contains(&x) || !(0..PLATE_H).contains(&y) {
+            return;
+        }
+        let mut g = self.paint_grid();
+        g[(y * PLATE_W + x) as usize] = c;
+        self.set_paint_grid(&g);
+    }
+
+    /// Paints the cells joined to (x, y) that have the same paint as it,
+    /// stopping at the hull's and treads' edges.
+    pub fn fill(&mut self, x: i32, y: i32, c: Option<Colour>) {
+        if !(0..PLATE_W).contains(&x) || !(0..PLATE_H).contains(&y) {
+            return;
+        }
+        let mut g = self.paint_grid();
+        let from = g[(y * PLATE_W + x) as usize];
+        if from == c {
+            return;
+        }
+        // the edges of the hull and treads hold the fill in, whatever is
+        // drawn over them
+        let walls: std::collections::HashSet<(i32, i32)> = self
+            .pieces
+            .iter()
+            .filter(|p| matches!(p.key, "hull" | "tread"))
+            .flat_map(|p| p.cells())
+            .filter(|&(_, _, ch)| "─│╭╮╰╯╓╖╙╜║╟╢".contains(ch))
+            .map(|(x, y, _)| (x, y))
+            .collect();
+        let wall = |x: i32, y: i32| walls.contains(&(x, y));
+        let start_wall = wall(x, y);
+        let mut stack = vec![(x, y)];
+        while let Some((x, y)) = stack.pop() {
+            let i = (y * PLATE_W + x) as usize;
+            if g[i] != from || (wall(x, y) != start_wall) {
+                continue;
+            }
+            g[i] = c;
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny) = (x + dx, y + dy);
+                if (0..PLATE_W).contains(&nx) && (0..PLATE_H).contains(&ny) {
+                    stack.push((nx, ny));
+                }
+            }
+        }
+        self.set_paint_grid(&g);
+    }
+}
+
+/// The piece that is the body of a part of this kind and mount.
+pub fn piece_for(kind: Kind, mount: Mount) -> Option<&'static str> {
+    Some(match kind {
+        Kind::Bumper if mount == Mount::All => "bumper-ring",
+        Kind::Bumper => "bumper",
+        Kind::Whisker => "whisker",
+        Kind::Ranger => "eye",
+        Kind::PelletGun => "gun",
+        Kind::Lobber => "lobber",
+        Kind::Radar => "radar",
+        Kind::Compass => "compass",
+        Kind::Gauge => "gauge",
+        Kind::Gyro => "gyro",
+        Kind::TrackLeft | Kind::TrackRight => "tread",
+        _ => return None,
+    })
+}
+
+/// The side of the rover a placed piece is on: which edge of the hull its
+/// middle is nearest, the hull being a bit longer than it is wide.
+pub fn side_of(p: &Placed) -> Mount {
+    let (w, h) = p.size();
+    let (cx, cy) = (p.x as f64 + w as f64 / 2.0, p.y as f64 + h as f64 / 2.0);
+    let dx = (cx - MID_X) / 11.5;
+    let dy = (cy - MID_Y) / 7.5;
+    if dy.abs() >= dx.abs() {
+        if dy < 0.0 { Mount::Nose } else { Mount::Tail }
+    } else if dx < 0.0 {
+        Mount::Left
+    } else {
+        Mount::Right
     }
 }
 
@@ -1078,6 +1289,25 @@ mod tests {
     }
 
     #[test]
+    fn lua_and_bot_rovers_keep_their_hulls() {
+        let mut d = Design::from_lua(crate::lua::STARTER, "Scribbler");
+        assert!(d.hull.is_none());
+        let mut h = Hull::auto(&Design::blank("x"));
+        h.pieces.push(Placed { key: "beacon", x: 18, y: 12, face: Face::N, mirror: false, part: None });
+        d.hull = Some(h.clone());
+        let text = d.lua_text().unwrap();
+        assert!(text.contains(design::LUA_HULL));
+        let back = Design::from_lua(&text, "x");
+        assert_eq!(back.hull, Some(h.clone()));
+        assert_eq!(back.lua, d.lua, "the script itself is unchanged");
+        assert_eq!(Design::from_lua(&back.lua_text().unwrap(), "x").lua_text(), back.lua_text(), "saving twice adds nothing");
+        let mut b = Design::from_bot("icewire bot 1\nname Dodger\nrun python3 dodger.py\n", "x", None).unwrap();
+        b.hull = Some(h.clone());
+        let back = Design::from_bot(&b.bot_text().unwrap(), "x", None).unwrap();
+        assert_eq!(back.hull, Some(h));
+    }
+
+    #[test]
     fn bad_links_are_refused() {
         let base = format!("{}\nname X\npart 1 ranger at 4 4 mount nose\npart 2 and at 20 4\n", design::FORMAT_HULL);
         assert!(Design::from_text(&format!("{base}piece eye at 10 7 part 1\n")).is_ok());
@@ -1085,6 +1315,41 @@ mod tests {
         assert!(Design::from_text(&format!("{base}piece gun at 15 0 part 1\n")).is_err(), "a turret is no ranger");
         assert!(Design::from_text(&format!("{base}piece eye at 10 7 part 1\npiece eye at 26 7 part 1\n")).is_err(), "two bodies");
         assert!(Design::from_text(&format!("{base}piece wing at 10 7\n")).is_err(), "no such piece");
+    }
+
+    #[test]
+    fn paint_survives_the_grid() {
+        let mut h = Hull::auto(&Design::blank("Paint"));
+        let g = h.paint_grid();
+        let before = h.paint.clone();
+        h.set_paint_grid(&g);
+        assert_eq!(h.paint_grid(), g);
+        assert!(h.paint.len() <= before.len() + 1, "greedy rectangles stay few: {:?}", h.paint);
+        h.paint_cell(20, 10, Some(Colour::Red));
+        assert_eq!(h.paint_grid()[(10 * PLATE_W + 20) as usize], Some(Colour::Red));
+        h.paint_cell(20, 10, None);
+        assert_eq!(h.paint_grid()[(10 * PLATE_W + 20) as usize], None);
+    }
+
+    #[test]
+    fn fill_stays_inside_the_hull() {
+        let mut h = Hull::auto(&Design::blank("Fill"));
+        h.paint.clear();
+        h.fill(19, 12, Some(Colour::Amber));
+        let g = h.paint_grid();
+        assert_eq!(g[(12 * PLATE_W + 19) as usize], Some(Colour::Amber));
+        // outside the hull's edge stays bare
+        assert_eq!(g[(2 * PLATE_W + 19) as usize], None);
+        assert_eq!(g[(12 * PLATE_W + 1) as usize], None);
+    }
+
+    #[test]
+    fn sides_follow_where_a_piece_sits() {
+        let p = |x, y| Placed { key: "eye", x, y, face: Face::N, mirror: false, part: None };
+        assert_eq!(side_of(&p(18, 7)), Mount::Nose);
+        assert_eq!(side_of(&p(18, 19)), Mount::Tail);
+        assert_eq!(side_of(&p(9, 12)), Mount::Left);
+        assert_eq!(side_of(&p(28, 12)), Mount::Right);
     }
 
     #[test]

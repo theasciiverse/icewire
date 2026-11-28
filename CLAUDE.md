@@ -149,7 +149,10 @@ bit the same everywhere), `route` (A* wire routing on the bench),
 facing up with its twin made by mirroring, pieces placed on a 39x26 plate
 plus paint, the `piece`/`paint` lines of an `icewire rover 2` file, and
 `Hull::auto`, a symmetric body made from the parts for rovers without one;
-`icewire --look` prints it; design in `LOOKS.md`), `challenge` (the seven challenges and their par times or, in battles,
+`icewire --look` prints it; design in `LOOKS.md`), `build` (the hull editor: the plate beside the bench or as a tab, b
+flips; pick, place, mirror, swap, paint; a body's side is its part's
+mount; parts added to a built hull ask to be placed, and a part without
+a body stops the run), `challenge` (the seven challenges and their par times or, in battles,
 charge to keep), `campaign` (the league's seven nights and their
 scenes, progress in `league.txt`), `store` (state
 folder; `None` in tests), `app` (screens and keys), `ui` (drawing),

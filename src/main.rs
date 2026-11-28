@@ -4,6 +4,7 @@
 mod app;
 mod arrange;
 mod bot;
+mod build;
 mod brain;
 mod campaign;
 mod challenge;

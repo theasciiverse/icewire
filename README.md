@@ -102,9 +102,37 @@ play* opens every challenge.
 | c | next challenge |
 | L | compile the wiring to a Lua rover |
 | n, g, p, ? | rename, garage, parts library, help |
+| b | the hull, and back |
 
 The mouse works too: drag a part, click its output to start a wire,
 right-click to remove.
+
+### The hull
+
+Every rover has a body, built from pieces and seen from above: treads
+with road wheels, the Mule's plate, a turret with its barrel, eyes for the
+rangers, a radar dish, whiskers, bumpers, and decoration (lights, fins, a
+spoiler, a beacon, hatches, a pennant). Every sensor, track, gyro and
+weapon has a piece, and where a sensor sits is where it looks. On a
+terminal 140 wide the hull sits beside the wiring; on a smaller one `b`
+flips between them. A rover's hull is made from its parts until you change
+it; then it is yours, and a part you add asks to be placed.
+
+| Key | In the hull |
+|---|---|
+| arrows, hjkl | move the cursor |
+| a | add a piece: bodies for parts still without one first, then decoration |
+| Enter | pick up a piece, and put it down |
+| m, M | mirror it; a mirrored copy on the other side |
+| v | swap a part's body for another of the same kind |
+| x | take a piece off |
+| p | paint: Space brush, Enter dab, f fill, [ ] colour, i pick a colour |
+| b | back to the wiring |
+
+The arena draws the same rover small, at any angle: the paint, the treads,
+the outline in your colour, lights front and back, and the turret, eyes,
+radar and mortar as letters of their own. `icewire --look ROVER` prints a
+rover's hull.
 
 | Key | In the arena |
 |---|---|

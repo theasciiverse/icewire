@@ -81,6 +81,8 @@ pub struct App {
     pub speed: usize,
     /// Index into ZOOMS.
     pub zoom: usize,
+    /// The hull editor.
+    pub hull: crate::build::HullEdit,
     pub result: Option<RunResult>,
     pub records: Records,
     pub garage: Vec<Stored>,
@@ -141,6 +143,7 @@ impl App {
             paused: false,
             speed: 0,
             zoom: 0,
+            hull: crate::build::HullEdit::default(),
             result: None,
             records: if demo { Records::default() } else { Records::load() },
             garage,
@@ -216,14 +219,15 @@ impl App {
         Settings { rover: self.stem.clone(), challenge: Some(challenge::ALL[self.ch].id.to_string()) }.save();
     }
 
-    fn checkpoint(&mut self) {
+    pub(crate) fn checkpoint(&mut self) {
         self.undo.push(self.design.clone());
         if self.undo.len() > 200 {
             self.undo.remove(0);
         }
     }
 
-    fn changed(&mut self) {
+    pub(crate) fn changed(&mut self) {
+        self.design.refit();
         self.relayout();
         self.save();
     }
@@ -335,6 +339,14 @@ impl App {
     }
 
     pub fn run(&mut self) {
+        if let Some(id) = self.design.unplaced().first() {
+            let what = self.design.part(*id).map(|p| p.kind.name().to_lowercase()).unwrap_or_default();
+            self.say(format!("The {what} (part {id}) has no body on the hull yet: b, then a, to place it"));
+            return;
+        }
+        self.hull.carry = None;
+        self.hull.palette = None;
+        self.hull.paint = None;
         if let Some(script) = &self.design.lua
             && let Err(e) = LuaBrain::new(script)
         {
@@ -401,6 +413,8 @@ impl App {
             Screen::Bench => {
                 if self.running() {
                     self.run_key(k)
+                } else if self.hull.focus {
+                    self.hull_key(k)
                 } else if self.design.lua.is_some() || self.design.bot.is_some() {
                     self.lua_key(k)
                 } else {
@@ -455,6 +469,7 @@ impl App {
             KeyCode::PageDown | KeyCode::Char(' ') => self.lua_scroll = self.lua_scroll.saturating_add(15),
             KeyCode::Home => self.lua_scroll = 0,
             KeyCode::Char('e') | KeyCode::Enter => self.edit_script(),
+            KeyCode::Char('b') => self.toggle_hull(),
             KeyCode::Char('r') | KeyCode::F(5) => self.run(),
             KeyCode::Char('c') => {
                 self.chapter = None;
@@ -525,6 +540,12 @@ impl App {
         let script = lua::compile(&self.design);
         let mut d = Design::from_lua(&script, &self.design.name);
         d.name = design::clean_name(&format!("{} Lua", self.design.name));
+        // the same body, its pieces no longer tied to wired parts
+        let mut h = self.design.look();
+        for p in &mut h.pieces {
+            p.part = None;
+        }
+        d.hull = Some(h);
         self.stem = None;
         self.design = d;
         self.undo.clear();
@@ -751,6 +772,7 @@ impl App {
                 KeyCode::BackTab => self.jump(true),
                 KeyCode::Char('a') | KeyCode::Insert => self.popup = Some(Popup::Add { sel: 0 }),
                 KeyCode::Char('A') => self.arrange(),
+                KeyCode::Char('b') => self.toggle_hull(),
                 KeyCode::Enter | KeyCode::Char('e') => match self.under() {
                     Some(id) => self.edit(id),
                     None if k.code == KeyCode::Enter => self.popup = Some(Popup::Add { sel: 0 }),
@@ -925,7 +947,7 @@ impl App {
         }
     }
 
-    fn undo(&mut self) {
+    pub(crate) fn undo(&mut self) {
         match self.undo.pop() {
             Some(d) => {
                 self.design = d;
@@ -1129,6 +1151,7 @@ impl App {
                                 self.cy = p.y + 1;
                                 self.say(format!("{}: {}", kind.name(), kind.summary()));
                                 self.changed();
+                                self.place_new_part(id);
                             }
                             Err(e) => {
                                 self.undo.pop();
@@ -1302,6 +1325,11 @@ impl App {
             return;
         }
         if self.screen != Screen::Bench || self.popup.is_some() || (self.running() && self.arena_view) {
+            return;
+        }
+        let h = self.hull.area;
+        if !self.running() && h.width > 0 && m.column >= h.x && m.column < h.x + h.width && m.row >= h.y && m.row < h.y + h.height {
+            self.hull_mouse(m);
             return;
         }
         let a = self.bench_area;

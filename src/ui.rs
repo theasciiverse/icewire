@@ -6,6 +6,7 @@ use crate::campaign;
 use crate::challenge::{self, Goal};
 use crate::design::{BENCH_H, BENCH_W, Part};
 use crate::geom;
+use crate::hull;
 use crate::parts::{self, BOX_H, BOX_W, Category, Kind};
 use crate::route;
 use crate::sim::Sim;
@@ -94,8 +95,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Screen::Library => library(f, app, area),
         Screen::Help => help(f, app, area),
         Screen::Bench => {
+            app.hull.area = Rect::default();
             if app.running() && app.arena_view {
                 arena(f, app, area);
+            } else if app.hull.focus && !app.running() && (app.design.bot.is_some() || app.design.lua.is_some() || area.width < WIDE) {
+                hull_screen(f, app, area);
             } else if app.design.bot.is_some() {
                 bot_view(f, app, area);
             } else if app.design.lua.is_some() {
@@ -530,7 +534,20 @@ THE BENCH
   L               compile the wiring to a Lua rover
   n               rename the rover        p   parts library
   g               garage                  Esc back to the title
+  b               the hull (b again: back to the wiring)
   Mouse: click a part to drag it, click its output to start a wire, right-click removes.
+
+THE HULL
+  The rover's body, nose up, built from pieces: every sensor, track, gyro and weapon has one, and decoration is yours to add. On a terminal 140 wide the hull sits beside the wiring; on a smaller one b flips between them.
+  arrows / hjkl   move the cursor (Shift: faster)
+  a               add a piece: a body for a part still without one (listed first, in red), or decoration
+  Enter           pick up the piece under the cursor; Enter again puts it down (green fits, red does not)
+  m               mirror it            M   a mirrored copy on the other side
+  v               swap a part's body for another kind (treads, wheels, skis)
+  x               take a piece off     Tab jump from piece to piece
+  p               paint: Space brush up and down, Enter one cell, f fill, [ ] colour, i pick the colour under the cursor, p done
+  Where a sensor sits is where it looks: an eye put on the right side is a right ranger, and setting its mount on the bench moves it. While a rover's hull is made from its parts, every part places itself; once you change the hull it is yours, and each part you add asks to be placed (Enter takes the suggested spot). A part with no body stops the rover from running.
+  Mouse: click a piece to pick it up, drag it, let go to put it down; right-click takes it off; in paint mode, click and drag to paint.
 
 THE ARENA
   Space  pause      .  one tick at a time      f  faster      -  slower
@@ -618,10 +635,20 @@ fn draw_box(buf: &mut Buffer, clip: Rect, p: &Part, off: (i32, i32), label: &str
     }
 }
 
+/// From this width the hull editor sits beside the bench.
+const WIDE: u16 = 140;
+
 fn bench(f: &mut Frame, app: &mut App, area: Rect) {
     let [head, main, foot] = Layout::vertical([Constraint::Length(1), Constraint::Min(8), Constraint::Length(1)]).areas(area);
     let side_w = if area.width >= 90 { 30 } else { 24 };
     let [view, side] = Layout::horizontal([Constraint::Min(30), Constraint::Length(side_w)]).areas(main);
+    let wide = area.width >= WIDE && !app.running();
+    let (view, hull_area) = if wide {
+        let [v, h] = Layout::horizontal([Constraint::Min(30), Constraint::Length(hull::PLATE_W as u16 + 2)]).areas(view);
+        (v, Some(h))
+    } else {
+        (view, None)
+    };
     app.bench_area = view;
     app.follow_cursor(view.width as i32, view.height as i32);
     let ch = &challenge::ALL[app.ch];
@@ -633,6 +660,10 @@ fn bench(f: &mut Frame, app: &mut App, area: Rect) {
         Span::styled(format!(" {} ", ch.name), Style::default().fg(AMBER)),
         Span::styled(format!(" sensors {}/{}  logic {}/{} ", d.count(Category::Sensor), parts::SENSOR_SLOTS, d.count(Category::Logic), parts::LOGIC_SLOTS), Style::default().fg(DIM)),
     ];
+    let unplaced = d.unplaced();
+    if !unplaced.is_empty() {
+        hs.push(Span::styled(format!(" {} to place on the hull (b) ", unplaced.len()), Style::default().fg(Color::Black).bg(BAD)));
+    }
     if let Some(sim) = &app.sim {
         hs.push(Span::styled(format!(" LIVE {:.1} s{} ", sim.secs(), if app.paused { " paused" } else { "" }), Style::default().fg(Color::Black).bg(WIRE_ON)));
     }
@@ -682,7 +713,7 @@ fn bench(f: &mut Frame, app: &mut App, area: Rect) {
     for (i, p) in d.parts.iter().enumerate() {
         let b_wired = d.wire_into(p.id, 1).is_some();
         let lv = live.map(|b| b.out[i]);
-        let bad = moving == Some(p.id) && !d.fits(p.x, p.y, Some(p.id));
+        let bad = (moving == Some(p.id) && !d.fits(p.x, p.y, Some(p.id))) || unplaced.contains(&p.id);
         let sel = under == Some(p.id) || moving == Some(p.id) || wiring_from == Some(p.id);
         draw_box(buf, view, p, off, &p.label(b_wired), lv, sel, bad);
     }
@@ -695,6 +726,14 @@ fn bench(f: &mut Frame, app: &mut App, area: Rect) {
         }
         cell.set_style(Style::default().fg(Color::Black).bg(if wiring_from.is_some() { WIRE_ON } else { AMBER }));
     }
+    if let Some(h) = hull_area {
+        hull_panel(f, app, h);
+    }
+    if wide && app.hull.focus {
+        hull_side(f, app, side);
+        keys_line(f, foot, hull_keys(app), app.msg.as_ref().map(|m| m.0.as_str()));
+        return;
+    }
     bench_side(f, app, side);
     // footer
     let keys: &[(&str, &str)] = if app.running() {
@@ -703,10 +742,220 @@ fn bench(f: &mut Frame, app: &mut App, area: Rect) {
         match app.mode {
             Mode::Move { .. } => &[("arrows", "move"), ("Enter", "drop here"), ("Esc", "put back")],
             Mode::Wire { .. } => &[("arrows/Tab", "find a part"), ("Enter", "connect"), ("Esc", "cancel")],
-            Mode::Edit => &[("a", "add"), ("w", "wire"), ("Enter", "set"), ("m", "move"), ("x", "remove"), ("u", "undo"), ("r", "RUN"), ("c", "challenge"), ("?", "help")],
+            Mode::Edit => &[("a", "add"), ("w", "wire"), ("Enter", "set"), ("m", "move"), ("x", "remove"), ("u", "undo"), ("b", "hull"), ("r", "RUN"), ("c", "challenge"), ("?", "help")],
         }
     };
     keys_line(f, foot, keys, app.msg.as_ref().map(|m| m.0.as_str()));
+}
+
+/// The hull editor on its own: its tab on a narrow screen, and for Lua and
+/// bot rovers.
+fn hull_screen(f: &mut Frame, app: &mut App, area: Rect) {
+    let [head, main, foot] = Layout::vertical([Constraint::Length(1), Constraint::Min(8), Constraint::Length(1)]).areas(area);
+    let side_w = if area.width >= 90 { 34 } else { 26 };
+    let [plate, side] = Layout::horizontal([Constraint::Min(30), Constraint::Length(side_w)]).areas(main);
+    let ch = &challenge::ALL[app.ch];
+    let mut hs = vec![
+        Span::styled(" ICEWIRE ", Style::default().fg(Color::Black).bg(ICE).add_modifier(Modifier::BOLD)),
+        Span::styled(format!(" {} ", app.design.name), Style::default().fg(TEXT).add_modifier(Modifier::BOLD)),
+        Span::styled(format!(" {} ", ch.name), Style::default().fg(AMBER)),
+        Span::styled(" the hull ", Style::default().fg(DIM)),
+    ];
+    let n = app.design.unplaced().len();
+    if n > 0 {
+        hs.push(Span::styled(format!(" {n} to place "), Style::default().fg(Color::Black).bg(BAD)));
+    }
+    f.render_widget(Paragraph::new(Line::from(hs)), head);
+    hull_panel(f, app, plate);
+    hull_side(f, app, side);
+    keys_line(f, foot, hull_keys(app), app.msg.as_ref().map(|m| m.0.as_str()));
+}
+
+fn hull_keys(app: &App) -> &'static [(&'static str, &'static str)] {
+    if app.hull.palette.is_some() {
+        &[("↑↓", "choose"), ("Enter", "take it"), ("Esc", "close")]
+    } else if app.hull.paint.is_some() {
+        &[("arrows", "move"), ("Space", "brush up/down"), ("Enter", "dab"), ("f", "fill"), ("[ ]", "colour"), ("i", "pick colour"), ("p", "done")]
+    } else if app.hull.carry.is_some() {
+        &[("arrows", "move it"), ("Enter", "put down"), ("m", "mirror"), ("Esc", "drop")]
+    } else {
+        &[("a", "add"), ("Enter", "pick up"), ("m", "mirror"), ("M", "copy across"), ("v", "swap"), ("x", "take off"), ("p", "paint"), ("u", "undo"), ("b", "wiring"), ("r", "RUN")]
+    }
+}
+
+/// The plate: the rover's body as built, nose up, every piece in its own
+/// glyphs over the paint, the piece in hand drawn where it would go.
+fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
+    let focused = app.hull.focus;
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(if focused { ICE } else { FAINT }))
+        .title(Span::styled(" Hull ", Style::default().fg(if focused { ICE } else { DIM })));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let look = app.design.look();
+    let cells = look.cells();
+    let (pw, ph) = (hull::PLATE_W, hull::PLATE_H);
+    let (iw, ih) = (inner.width as i32, inner.height as i32);
+    // centre the plate; scroll to the cursor when it does not fit
+    let off_x = if iw >= pw { -(iw - pw) / 2 } else { (app.hull.cx - iw / 2).clamp(0, pw - iw) };
+    let off_y = if ih >= ph { -(ih - ph) / 2 } else { (app.hull.cy - ih / 2).clamp(0, ph - ih) };
+    app.hull.area = inner;
+    app.hull.off = (off_x, off_y);
+    let selected = if app.hull.carry.is_none() { look.piece_at(app.hull.cx, app.hull.cy).filter(|&i| !look.pieces[i].piece().base) } else { None };
+    let rgb = |c: (u8, u8, u8)| Color::Rgb(c.0, c.1, c.2);
+    let buf = f.buffer_mut();
+    for sy in 0..ih {
+        for sx in 0..iw {
+            let (x, y) = (sx + off_x, sy + off_y);
+            if x < 0 || y < 0 || x >= pw || y >= ph {
+                continue;
+            }
+            let c = cells[(y * pw + x) as usize];
+            let cell = &mut buf[(inner.x + sx as u16, inner.y + sy as u16)];
+            match c.ink {
+                Some(ink) => {
+                    cell.set_char(c.ch).set_fg(rgb(ink.rgb()));
+                }
+                None => {
+                    // the plate's grid, faintly
+                    cell.set_char(if x % 2 == 0 && y % 2 == 0 { '·' } else { ' ' }).set_fg(FAINT);
+                }
+            }
+            if let Some(p) = c.paint {
+                cell.set_bg(rgb(p.rgb()));
+            }
+            if selected.is_some() && c.piece == selected {
+                cell.set_style(Style::default().add_modifier(Modifier::BOLD));
+            }
+        }
+    }
+    // the piece in hand
+    if let Some(carry) = &app.hull.carry {
+        let fits = look.fits(&carry.piece, None);
+        let col = if fits { GOOD } else { BAD };
+        for (x, y, ch) in carry.piece.cells() {
+            let (sx, sy) = (x - off_x, y - off_y);
+            if sx >= 0 && sy >= 0 && sx < iw && sy < ih {
+                buf[(inner.x + sx as u16, inner.y + sy as u16)].set_char(ch).set_fg(col);
+            }
+        }
+    }
+    // the cursor
+    if focused {
+        let (sx, sy) = (app.hull.cx - off_x, app.hull.cy - off_y);
+        if sx >= 0 && sy >= 0 && sx < iw && sy < ih {
+            let cell = &mut buf[(inner.x + sx as u16, inner.y + sy as u16)];
+            match app.hull.paint {
+                Some(b) => {
+                    // the brush's colour, with a cross that shows on any paint
+                    let bg = crate::build::brushes()[b].map(|c| rgb(c.rgb())).unwrap_or(Color::Rgb(60, 60, 60));
+                    cell.set_char('+').set_style(Style::default().fg(AMBER).bg(bg).add_modifier(Modifier::BOLD));
+                }
+                None => {
+                    if cell.symbol() == " " {
+                        cell.set_char('+');
+                    }
+                    cell.set_style(Style::default().fg(Color::Black).bg(AMBER));
+                }
+            }
+        }
+    }
+}
+
+/// Beside the hull: the piece under the cursor, the palette, the brush.
+fn hull_side(f: &mut Frame, app: &App, area: Rect) {
+    let d = &app.design;
+    let look = d.look();
+    let mut l: Vec<Line> = Vec::new();
+    if let Some(sel) = app.hull.palette {
+        l.push(Line::from(Span::styled("Add a piece", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
+        let list = app.palette();
+        let room = (area.height as usize).saturating_sub(3).max(4);
+        let start = sel.saturating_sub(room / 2).min(list.len().saturating_sub(room));
+        for (i, e) in list.iter().enumerate().skip(start).take(room) {
+            let style = if i == sel {
+                Style::default().fg(Color::Black).bg(AMBER)
+            } else if e.part.is_some() {
+                Style::default().fg(BAD)
+            } else {
+                Style::default().fg(TEXT)
+            };
+            l.push(Line::from(Span::styled(format!(" {} ", e.label), style)));
+        }
+    } else if let Some(b) = app.hull.paint {
+        let brush = crate::build::brushes()[b];
+        l.push(Line::from(Span::styled("Painting", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
+        let mut sw = vec![Span::styled("Brush ", Style::default().fg(DIM))];
+        match brush {
+            Some(c) => {
+                let (r, g, bl) = c.rgb();
+                sw.push(Span::styled("    ", Style::default().bg(Color::Rgb(r, g, bl))));
+                sw.push(Span::raw(format!(" {}", c.key())));
+            }
+            None => sw.push(Span::raw("scraper (takes paint off)")),
+        }
+        l.push(Line::from(sw));
+        l.push(Line::from(Span::styled(if app.hull.brush_down { "brush down: moving paints" } else { "brush up" }, Style::default().fg(DIM))));
+        l.push(Line::from(""));
+        let mut row = Vec::new();
+        for (i, c) in crate::build::brushes().iter().enumerate() {
+            let st = match c {
+                Some(c) => {
+                    let (r, g, bl) = c.rgb();
+                    Style::default().bg(Color::Rgb(r, g, bl))
+                }
+                None => Style::default().fg(DIM),
+            };
+            row.push(Span::styled(if i == b { "▲" } else if c.is_none() { "×" } else { " " }, st.fg(Color::White)));
+        }
+        l.push(Line::from(row));
+    } else {
+        let what = match &app.hull.carry {
+            Some(c) => Some(c.piece.clone()),
+            None => look.piece_at(app.hull.cx, app.hull.cy).map(|i| look.pieces[i].clone()),
+        };
+        match what {
+            Some(p) => {
+                let pc = p.piece();
+                l.push(Line::from(Span::styled(pc.name, Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
+                if app.hull.carry.is_some() {
+                    l.push(Line::from(Span::styled("in hand", Style::default().fg(AMBER))));
+                }
+                match p.part.and_then(|id| d.part(id)) {
+                    Some(part) => {
+                        l.push(Line::from(Span::styled(format!("the body of the {} (part {})", part.kind.name().to_lowercase(), part.id), Style::default().fg(cat_color(part.kind.category())))));
+                        if !part.kind.mounts().is_empty() {
+                            l.push(Line::from(Span::styled(format!("looks {}", part.mount.name()), Style::default().fg(DIM))));
+                        }
+                    }
+                    None if pc.base => l.push(Line::from(Span::styled("the plate everything sits on", Style::default().fg(DIM)))),
+                    None if pc.body_of.is_empty() => l.push(Line::from(Span::styled("decoration: the rover drives the same", Style::default().fg(DIM)))),
+                    None => l.push(Line::from(Span::styled("a body with no part", Style::default().fg(DIM)))),
+                }
+            }
+            None => {
+                l.push(Line::from(Span::styled("The hull", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
+                l.push(Line::from(Span::styled("a adds a piece here", Style::default().fg(DIM))));
+            }
+        }
+    }
+    l.push(Line::from(""));
+    let in_hand = app.hull.carry.as_ref().and_then(|c| c.piece.part);
+    let unplaced: Vec<u32> = d.unplaced().into_iter().filter(|id| Some(*id) != in_hand).collect();
+    if !unplaced.is_empty() {
+        l.push(Line::from(Span::styled("Waiting for a body:", Style::default().fg(BAD).add_modifier(Modifier::BOLD))));
+        for id in &unplaced {
+            if let Some(p) = d.part(*id) {
+                l.push(Line::from(Span::styled(format!(" {} (part {id})", p.kind.name().to_lowercase()), Style::default().fg(BAD))));
+            }
+        }
+        l.push(Line::from(Span::styled("a lists them first", Style::default().fg(DIM))));
+    } else if d.hull.is_none() {
+        l.push(Line::from(Span::styled("Made from the parts. Change anything and it is yours: then each part you add asks to be placed.", Style::default().fg(DIM))));
+    }
+    f.render_widget(Paragraph::new(l).wrap(Wrap { trim: true }).block(Block::default().borders(Borders::LEFT).border_style(Style::default().fg(FAINT))), area);
 }
 
 fn bench_side(f: &mut Frame, app: &App, area: Rect) {
@@ -1688,6 +1937,40 @@ mod tests {
             }
             app.stop();
         }
+    }
+
+    #[test]
+    #[ignore]
+    fn hull_snapshots() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+        let Ok(dir) = std::env::var("ICEWIRE_SNAP") else { return };
+        let key = |app: &mut App, c: KeyCode| app.key(KeyEvent::new_with_kind(c, KeyModifiers::NONE, KeyEventKind::Press));
+        let mut app = App::new(false);
+        app.design = crate::design::Design::from_text(crate::design::NIGHTJAR).unwrap();
+        app.relayout();
+        app.screen = Screen::Bench;
+        key(&mut app, KeyCode::Char('b'));
+        std::fs::write(format!("{dir}/hull-wide.ansi"), screen_ansi(&mut app, 160, 42)).unwrap();
+        std::fs::write(format!("{dir}/hull-tab.ansi"), screen_ansi(&mut app, 100, 30)).unwrap();
+        // a piece in hand: the gauge, moved towards the radar
+        let g = app.design.look().pieces.iter().find(|p| p.key == "gauge").unwrap().clone();
+        app.hull.cx = g.x + 1;
+        app.hull.cy = g.y + 1;
+        key(&mut app, KeyCode::Enter);
+        for _ in 0..4 {
+            key(&mut app, KeyCode::Down);
+        }
+        std::fs::write(format!("{dir}/hull-carry.ansi"), screen_ansi(&mut app, 100, 30)).unwrap();
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Char('a'));
+        key(&mut app, KeyCode::Down);
+        std::fs::write(format!("{dir}/hull-palette.ansi"), screen_ansi(&mut app, 100, 30)).unwrap();
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Char('p'));
+        std::fs::write(format!("{dir}/hull-paint.ansi"), screen_ansi(&mut app, 100, 30)).unwrap();
+        key(&mut app, KeyCode::Char('p'));
+        key(&mut app, KeyCode::Char('b'));
+        std::fs::write(format!("{dir}/bench-wide.ansi"), screen_ansi(&mut app, 160, 42)).unwrap();
     }
 
     #[test]

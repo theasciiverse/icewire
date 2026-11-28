@@ -11,6 +11,8 @@ pub const FORMAT: &str = "icewire rover 1";
 pub const FORMAT_HULL: &str = "icewire rover 2";
 /// The first line of a Lua rover file.
 pub const LUA_HEADER: &str = "-- Icewire rover:";
+/// How a Lua rover's file carries its hull: comment lines at the end.
+pub const LUA_HULL: &str = "-- hull: ";
 /// The format line of a bot rover file.
 pub const BOT_FORMAT: &str = "icewire bot 1";
 
@@ -109,7 +111,20 @@ impl Design {
     /// `-- Icewire rover: Sleet`, else from `fallback`.
     pub fn from_lua(script: &str, fallback: &str) -> Design {
         let name = script.lines().next().and_then(|l| l.strip_prefix(LUA_HEADER)).map(|n| clean_name(n.trim())).unwrap_or_else(|| clean_name(fallback));
-        Design { name, parts: Vec::new(), wires: Vec::new(), lua: Some(script.to_string()), bot: None, hull: None }
+        // the hull rides along as comment lines at the end, which Lua ignores
+        let mut hull: Option<Hull> = None;
+        let mut body = String::new();
+        for line in script.split_inclusive('\n') {
+            if let Some(rest) = line.trim_end().strip_prefix(LUA_HULL) {
+                let w: Vec<&str> = rest.split_whitespace().collect();
+                if hull.get_or_insert_with(Hull::default).read_line(&w).is_ok() {
+                    continue;
+                }
+            }
+            body.push_str(line);
+        }
+        let body = body.trim_end_matches('\n').to_string() + if script.ends_with('\n') { "\n" } else { "" };
+        Design { name, parts: Vec::new(), wires: Vec::new(), lua: Some(body), bot: None, hull }
     }
 
     /// A bot rover from its name and how to start it.
@@ -126,6 +141,7 @@ impl Design {
     pub fn from_bot(text: &str, fallback: &str, dir: Option<std::path::PathBuf>) -> Result<Design, String> {
         let mut name = clean_name(fallback);
         let mut command = None;
+        let mut hull: Option<Hull> = None;
         let mut header = false;
         for (n, line) in text.lines().enumerate() {
             let line = line.trim();
@@ -141,6 +157,9 @@ impl Design {
                 name = clean_name(v);
             } else if let Some(v) = line.strip_prefix("run ") {
                 command = Some(v.trim().to_string());
+            } else if line.starts_with("piece ") || line.starts_with("paint ") {
+                let w: Vec<&str> = line.split_whitespace().collect();
+                hull.get_or_insert_with(Hull::default).read_line(&w).map_err(|e| format!("line {}: {e}", n + 1))?;
             } else {
                 return Err(format!("line {}: unknown line {line:?}", n + 1));
             }
@@ -149,20 +168,38 @@ impl Design {
             return Err(format!("not a bot file (no \"{BOT_FORMAT}\" line)"));
         }
         let command = command.filter(|c| !c.is_empty()).ok_or("no \"run\" line saying how to start the bot")?;
-        Ok(Design::with_bot(&name, BotSpec { command, dir }))
+        let mut d = Design::with_bot(&name, BotSpec { command, dir });
+        d.hull = hull;
+        Ok(d)
     }
 
     /// A bot rover's file.
     pub fn bot_text(&self) -> Option<String> {
         let b = self.bot.as_ref()?;
-        Some(format!("# An Icewire bot: a program that drives a rover over the line\n# protocol in PROTOCOL.md. The command runs in this folder.\n{BOT_FORMAT}\nname {}\nrun {}\n", self.name, b.command))
+        let mut s = format!("# An Icewire bot: a program that drives a rover over the line\n# protocol in PROTOCOL.md. The command runs in this folder.\n{BOT_FORMAT}\nname {}\nrun {}\n", self.name, b.command);
+        for line in self.hull.iter().flat_map(|h| h.to_lines()) {
+            s.push_str(&line);
+            s.push('\n');
+        }
+        Some(s)
     }
 
     /// The script with its first line naming the rover.
     pub fn lua_text(&self) -> Option<String> {
         let s = self.lua.as_ref()?;
         let body = if s.starts_with(LUA_HEADER) { s.split_once('\n').map(|x| x.1).unwrap_or("") } else { s.as_str() };
-        Some(format!("{LUA_HEADER} {}\n{body}", self.name))
+        let mut out = format!("{LUA_HEADER} {}\n{body}", self.name);
+        if let Some(h) = &self.hull {
+            if !out.ends_with('\n') {
+                out.push('\n');
+            }
+            for line in h.to_lines() {
+                out.push_str(LUA_HULL);
+                out.push_str(&line);
+                out.push('\n');
+            }
+        }
+        Some(out)
     }
 
     pub fn part(&self, id: u32) -> Option<&Part> {
@@ -241,6 +278,36 @@ impl Design {
     pub fn remove(&mut self, id: u32) {
         self.parts.retain(|p| p.id != id);
         self.wires.retain(|w| w.from != id && w.to != id);
+        if let Some(h) = &mut self.hull {
+            h.pieces.retain(|p| p.part != Some(id));
+        }
+    }
+
+    /// Keeps a built hull in step with the parts: a body whose part's mount
+    /// changed on the bench moves to its new side (or comes off, when that
+    /// side is full); a bumper's bar and ring swap when it changes to and
+    /// from all round.
+    pub fn refit(&mut self) {
+        let Some(mut h) = self.hull.take() else { return };
+        for part in self.parts.iter().filter(|p| !p.kind.mounts().is_empty()) {
+            let Some(i) = h.pieces.iter().position(|q| q.part == Some(part.id)) else { continue };
+            let want_key = crate::hull::piece_for(part.kind, part.mount);
+            let side = crate::hull::side_of(&h.pieces[i]);
+            let ok_side = part.mount == Mount::All || side == part.mount;
+            if Some(h.pieces[i].key) == want_key && ok_side && h.pieces[i].face == crate::hull::Face::of(part.mount) {
+                continue;
+            }
+            h.pieces.remove(i);
+            if let Some(p) = h.suggest(part.kind, part.mount, Some(part.id)) {
+                h.pieces.push(p);
+            }
+        }
+        self.hull = Some(h);
+    }
+
+    /// The parts that need a body and have none on a built hull.
+    pub fn unplaced(&self) -> Vec<u32> {
+        self.hull.as_ref().map(|h| h.unplaced(self)).unwrap_or_default()
     }
 
     pub fn wire_into(&self, to: u32, port: usize) -> Option<usize> {

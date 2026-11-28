@@ -142,7 +142,7 @@ build changing how the rover drives.
       (2x, the whole arena); rovers at any angle with paint in quadrant
       blocks, Braille outlines over it (treads as dark panels), headlights
       and tail lights so the front shows, and their key pieces as glyphs.
-- [ ] **The hull editor.** The detailed plate beside the bench when the
+- [x] **The hull editor.** The detailed plate beside the bench when the
       terminal is wide enough, else a second tab; pick, place, move and
       mirror pieces, paint, swap a part's piece for another of the same
       kind; a part that needs a body is placed on the hull before the rover
