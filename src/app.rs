@@ -57,6 +57,8 @@ pub struct RunResult {
 
 pub const TITLE_MENU: [&str; 8] = ["The league", "Watch and learn", "Free play", "Wire a rover", "Garage", "Parts library", "How to play", "Quit"];
 pub const SPEEDS: [u32; 4] = [1, 2, 4, 8];
+/// How long the versus card shows before a fight: a second and a half.
+pub const VERSUS: u32 = 90;
 
 /// Arena zoom levels: times the old 4 by 2 cells a tile.
 pub const ZOOMS: [i32; 3] = [4, 2, 1];
@@ -83,6 +85,9 @@ pub struct App {
     pub zoom: usize,
     /// The hull editor.
     pub hull: crate::build::HullEdit,
+    /// Ticks left of the versus card before a battle or the Puck; the
+    /// sim waits under it.
+    pub versus: u32,
     pub result: Option<RunResult>,
     pub records: Records,
     pub garage: Vec<Stored>,
@@ -144,6 +149,7 @@ impl App {
             speed: 0,
             zoom: 0,
             hull: crate::build::HullEdit::default(),
+            versus: 0,
             result: None,
             records: if demo { Records::default() } else { Records::load() },
             garage,
@@ -287,6 +293,10 @@ impl App {
             self.replay_tick();
             return;
         }
+        if self.versus > 0 {
+            self.versus -= 1;
+            return;
+        }
         let Some(sim) = &mut self.sim else { return };
         if !self.paused && self.result.is_none() {
             for _ in 0..SPEEDS[self.speed] {
@@ -355,6 +365,8 @@ impl App {
         }
         self.save();
         self.sim = Some(Sim::new(self.ch, self.design.clone()));
+        // a card with both rovers before a fight (not in the lesson)
+        self.versus = if matches!(challenge::ALL[self.ch].goal, Goal::Battle | Goal::Sumo) && self.lesson.is_none() { VERSUS } else { 0 };
         self.result = None;
         self.paused = false;
         self.arena_view = true;
@@ -364,6 +376,7 @@ impl App {
     }
 
     pub(crate) fn stop(&mut self) {
+        self.versus = 0;
         self.sim = None;
         self.result = None;
         self.paused = false;
@@ -1054,6 +1067,14 @@ impl App {
     fn run_key(&mut self, k: KeyEvent) {
         if self.replay.is_some() {
             self.replay_key(k);
+            return;
+        }
+        if self.versus > 0 {
+            // any key starts the fight, Esc calls it off
+            self.versus = 0;
+            if matches!(k.code, KeyCode::Esc | KeyCode::Char('q')) {
+                self.stop();
+            }
             return;
         }
         if self.result.is_some() {

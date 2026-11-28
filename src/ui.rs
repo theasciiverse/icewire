@@ -579,6 +579,7 @@ THE ARENA
   Tab    the live bench: every wire lit with its signal as the rover runs
   z      zoom out, and round again: close up, half way, the whole arena
   r      run again                              Esc  stop and rewire
+  Before a battle or the Puck a card shows both rovers in their bodies for a second and a half; any key starts the fight.
 
 LUA
   Any wiring compiles to Lua with L: a new rover beside the wired one, one line or two per part, that drives exactly as the wiring does. On a Lua rover's bench, e opens the script in your editor ($VISUAL or $EDITOR, else nano, vi or Notepad) and r runs it; print() shows in the live view. In the garage, l starts a rover in plain Lua.
@@ -1407,6 +1408,9 @@ fn arena(f: &mut Frame, app: &App, area: Rect) {
     let [view, side] = Layout::horizontal([Constraint::Min(30), Constraint::Length(side_w)]).areas(main);
     draw_map(f.buffer_mut(), sim, view, crate::app::ZOOMS[app.zoom]);
     arena_side(f, app, sim, side);
+    if app.versus > 0 {
+        versus_card(f, app, sim, view);
+    }
     let ev: Vec<Line> = sim.events.iter().rev().take(2).map(|(t, m)| Line::from(vec![Span::styled(format!(" {:>6.1}s ", *t as f64 / 60.0), Style::default().fg(DIM)), Span::raw(m.clone())])).collect();
     f.render_widget(Paragraph::new(ev), feed);
     let keys: &[(&str, &str)] = if app.replay.is_some() {
@@ -1829,6 +1833,41 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), loo
     }
 }
 
+/// Before a fight: both rovers in their bodies, turning, with what they
+/// are and weigh.
+fn versus_card(f: &mut Frame, app: &App, sim: &Sim, view: Rect) {
+    let w = view.width.min(76);
+    let h = view.height.min(17);
+    let area = Rect::new(view.x + (view.width - w) / 2, view.y + (view.height - h) / 2, w, h);
+    f.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::ALL).border_type(BorderType::Rounded).border_style(Style::default().fg(AMBER)).title(Span::styled(format!(" {} ", sim.ch.name), Style::default().fg(AMBER).add_modifier(Modifier::BOLD)));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let [top, foot] = Layout::vertical([Constraint::Min(4), Constraint::Length(1)]).areas(inner);
+    let [left, mid, right] = Layout::horizontal([Constraint::Fill(1), Constraint::Length(6), Constraint::Fill(1)]).areas(top);
+    f.render_widget(Paragraph::new(Line::from(Span::styled("vs", Style::default().fg(AMBER).add_modifier(Modifier::BOLD)))).alignment(ratatui::layout::Alignment::Center), Rect::new(mid.x, mid.y + mid.height / 2, mid.width, 1));
+    for (n, side) in [(0usize, left), (1usize, right)] {
+        let Some(e) = sim.rovers.get(n) else { continue };
+        let b = &e.build;
+        let col = if n == 0 { ME } else { THEM };
+        let [pic, text] = Layout::vertical([Constraint::Min(3), Constraint::Length(3)]).areas(side);
+        let zoom = if pic.height >= 8 && pic.width >= 22 { 4 } else { 2 };
+        let sc = Scale::new(zoom);
+        let mut r = crate::sim::Rover::new(pic.width as f64 / 2.0 / sc.tw as f64, pic.height as f64 / 2.0 / sc.th as f64, 0.0);
+        let turn = app.frame as f64 * 0.02;
+        r.h = if n == 0 { turn } else { -turn + geom::TAU / 2.0 }.rem_euclid(geom::TAU);
+        draw_rover(f.buffer_mut(), pic, sc, (0, 0), RoverLook { sketch: &e.sketch, design: &e.design, brain: None, team: n, tick: 0 }, &r);
+        let armed: Vec<&str> = e.design.parts.iter().filter(|p| p.kind.category() == Category::Weapon).map(|p| p.kind.name()).collect();
+        let l = vec![
+            Line::from(Span::styled(e.design.name.clone(), Style::default().fg(col).add_modifier(Modifier::BOLD))),
+            Line::from(Span::styled(format!("{}, mass {:.0}", b.chassis, b.mass), Style::default().fg(DIM))),
+            Line::from(Span::styled(if armed.is_empty() { "unarmed".to_string() } else { armed.join(", ").to_lowercase() }, Style::default().fg(DIM))),
+        ];
+        f.render_widget(Paragraph::new(l).alignment(ratatui::layout::Alignment::Center), text);
+    }
+    f.render_widget(Paragraph::new(Line::from(Span::styled("any key starts it, Esc calls it off", Style::default().fg(DIM)))).alignment(ratatui::layout::Alignment::Center), foot);
+}
+
 fn bar(v: f64, w: usize) -> String {
     // a centred bar from -1 to 1
     let half = w / 2;
@@ -2226,6 +2265,16 @@ mod tests {
             }
             std::fs::write(format!("{dir}/chassis-{n}-arena.ansi"), screen_ansi(&mut a, 100, 30)).unwrap();
         }
+        // the versus card before a fight
+        let mut v = App::new(false);
+        v.design = crate::design::Design::from_text(crate::design::KETTLE).unwrap();
+        v.screen = Screen::Bench;
+        v.ch = challenge::by_id("dome").unwrap();
+        v.run();
+        for _ in 0..30 {
+            v.tick();
+        }
+        std::fs::write(format!("{dir}/versus.ansi"), screen_ansi(&mut v, 100, 30)).unwrap();
         // the garage: a turning rover at 100x30, its plate at 120x45
         app.garage = [crate::design::NIGHTJAR, crate::design::KETTLE, crate::design::COMET]
             .iter()
