@@ -1857,7 +1857,12 @@ fn versus_card(f: &mut Frame, app: &App, sim: &Sim, view: Rect) {
         let turn = app.frame as f64 * 0.02;
         r.h = if n == 0 { turn } else { -turn + geom::TAU / 2.0 }.rem_euclid(geom::TAU);
         draw_rover(f.buffer_mut(), pic, sc, (0, 0), RoverLook { sketch: &e.sketch, design: &e.design, brain: None, team: n, tick: 0 }, &r);
-        let armed: Vec<&str> = e.design.parts.iter().filter(|p| p.kind.category() == Category::Weapon).map(|p| p.kind.name()).collect();
+        // its weapons: wired parts, or (Lua and bots) what its hull carries
+        let armed: Vec<&str> = if e.design.parts.is_empty() {
+            e.design.look().pieces.iter().flat_map(|p| p.piece().body_of.iter()).filter(|k| k.category() == Category::Weapon).map(|k| k.name()).collect()
+        } else {
+            e.design.parts.iter().filter(|p| p.kind.category() == Category::Weapon).map(|p| p.kind.name()).collect()
+        };
         let l = vec![
             Line::from(Span::styled(e.design.name.clone(), Style::default().fg(col).add_modifier(Modifier::BOLD))),
             Line::from(Span::styled(format!("{}, mass {:.0}", b.chassis, b.mass), Style::default().fg(DIM))),

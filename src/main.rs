@@ -93,8 +93,10 @@ fn tour() -> Vec<(u32, Step)> {
     let mut rest = vec![k(640, Tab), k(670, Tab), k(740, Char('r')), k(1100, Tab), k(1340, Tab)];
     rest.extend([k(1600, Enter), k(1850, Enter)]);
     // then the same rover as Lua: compile it, read it, run it again
-    rest.extend([k(1900, Esc), k(1960, Down), k(1990, Down), k(2020, Enter), k(2100, Char('L'))]);
-    rest.extend([k(2250, PageDown), k(2400, PageDown), k(2520, Char('r')), k(2600, Tab), k(2840, Tab)]);
+    // (three downs to "Wire a rover", past Watch and learn and Free play)
+    rest.extend([k(1900, Esc), k(1960, Down), k(1975, Down), k(1990, Down), k(2020, Enter), k(2100, Char('L'))]);
+    // (the live wiring once the versus card has gone)
+    rest.extend([k(2250, PageDown), k(2400, PageDown), k(2520, Char('r')), k(2690, Tab), k(2930, Tab)]);
     rest.push(k(3370, Esc));
     t.extend(rest.into_iter().map(|(at, s)| (at + later, s)));
     t
@@ -348,5 +350,47 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Result<()>
                 None => log::debug!("snapshot {:?} rover {:?} parts {} wires {} cursor {},{} mode {:?} popup {:?}", app.screen, app.design.name, app.design.parts.len(), app.design.wires.len(), app.cx, app.cy, app.mode, app.popup),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tour_tests {
+    use super::*;
+
+    /// The tour plays as main runs it: every step lands where it should,
+    /// and it ends on its last step.
+    #[test]
+    fn the_tour_plays_through() {
+        let mut app = App::new(true);
+        app.design = design::Design::from_text(design::COMET).unwrap();
+        app.ch = 0;
+        app.relayout();
+        let script = tour();
+        let last = script.last().unwrap().0;
+        let mut log = Vec::new();
+        for tick in 0..=last {
+            for (_, step) in script.iter().filter(|(t, _)| *t == tick) {
+                // a Tab during a run flips the view; none is lost to the
+                // versus card
+                assert!(!(*step == Step::Key(KeyCode::Tab) && app.versus > 0), "a Tab at {tick} falls on the versus card");
+                match *step {
+                    Step::Key(k) => app.key(KeyEvent::new(k, KeyModifiers::NONE)),
+                    Step::Load(src) => {
+                        app.design = design::Design::from_text(src).unwrap();
+                        app.relayout();
+                    }
+                }
+                let what = format!("{tick}: {:?} running {} result {} versus {} design {} hull {}", app.screen, app.running(), app.result.is_some(), app.versus, app.design.name, app.hull.focus);
+                log.push(what);
+            }
+            app.tick();
+            assert!(!app.exit, "the tour quit early at {tick}\n{}", log.join("\n"));
+        }
+        if std::env::var("TOUR_LOG").is_ok() {
+            println!("{}", log.join("\n"));
+        }
+        // the second half runs the same rover compiled to Lua
+        assert!(app.design.lua.is_some(), "the tour should end on the Lua rover\n{}", log.join("\n"));
+        assert_eq!(app.design.name, "Sleet Lua");
     }
 }
