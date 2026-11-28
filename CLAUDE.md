@@ -193,7 +193,7 @@ a chassis or a track kind, so none becomes a free gain. The hull editor
 has a seeded fuzz test (`FUZZ_STEPS=20000 cargo test --release
 random_keys` for a long run), and `main.rs` plays the demo tour headless
 and checks it ends on Sleet Lua. Snapshot tests render screens for eyes:
-`ICEWIRE_SNAP=<dir> cargo test arena_snapshots hull_snapshots -- --ignored`,
+`ICEWIRE_SNAP=<dir> cargo test -- --ignored arena_snapshots hull_snapshots`,
 then `tools/looks/ansi2png.py` on the `.ansi` files. `cargo test trace_maze -- --ignored --nocapture` with
 `ROVER=<file>` and `CH=<challenge>` prints a run's trace for tuning.
 
