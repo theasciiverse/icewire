@@ -666,7 +666,7 @@ fn bench(f: &mut Frame, app: &mut App, area: Rect) {
     let [head, main, foot] = Layout::vertical([Constraint::Length(1), Constraint::Min(8), Constraint::Length(1)]).areas(area);
     let side_w = if area.width >= 90 { 30 } else { 24 };
     let [view, side] = Layout::horizontal([Constraint::Min(30), Constraint::Length(side_w)]).areas(main);
-    let wide = area.width >= WIDE && !app.running();
+    let wide = area.width >= WIDE;
     let (view, hull_area) = if wide {
         let [v, h] = Layout::horizontal([Constraint::Min(30), Constraint::Length(hull::PLATE_W as u16 + 2)]).areas(view);
         (v, Some(h))
@@ -753,7 +753,7 @@ fn bench(f: &mut Frame, app: &mut App, area: Rect) {
     if let Some(h) = hull_area {
         hull_panel(f, app, h);
     }
-    if wide && app.hull.focus {
+    if wide && app.hull.focus && !app.running() {
         hull_side(f, app, side);
         keys_line(f, foot, hull_keys(app), app.msg.as_ref().map(|m| m.0.as_str()));
         return;
@@ -827,7 +827,28 @@ fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
     let off_y = if ih >= ph { -(ih - ph) / 2 } else { (app.hull.cy - ih / 2).clamp(0, ph - ih) };
     app.hull.area = inner;
     app.hull.off = (off_x, off_y);
-    let selected = if app.hull.carry.is_none() { look.piece_at(app.hull.cx, app.hull.cy).filter(|&i| !look.pieces[i].piece().base) } else { None };
+    let selected = if app.hull.carry.is_none() && !app.running() { look.piece_at(app.hull.cx, app.hull.cy).filter(|&i| !look.pieces[i].piece().base) } else { None };
+    // while the rover runs, a piece lights as its part works
+    let live: Vec<bool> = match &app.sim {
+        Some(sim) => {
+            let e = &sim.rovers[0];
+            look.pieces
+                .iter()
+                .map(|p| {
+                    let Some(i) = p.part.and_then(|id| e.design.parts.iter().position(|q| q.id == id)) else { return false };
+                    match e.design.parts[i].kind {
+                        crate::parts::Kind::PelletGun => e.rover.reload_pellet + 8 > crate::sim::PELLET_RELOAD,
+                        crate::parts::Kind::Lobber => e.rover.reload_lob + 12 > crate::sim::LOB_RELOAD,
+                        crate::parts::Kind::TrackLeft => e.rover.drive.left != 0.0,
+                        crate::parts::Kind::TrackRight => e.rover.drive.right != 0.0,
+                        crate::parts::Kind::Gyro => e.rover.drive.gyro != 0.0,
+                        _ => e.brain.out.get(i).is_some_and(|v| *v != 0.0),
+                    }
+                })
+                .collect()
+        }
+        None => Vec::new(),
+    };
     let rgb = |c: (u8, u8, u8)| Color::Rgb(c.0, c.1, c.2);
     let buf = f.buffer_mut();
     for sy in 0..ih {
@@ -840,7 +861,8 @@ fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
             let cell = &mut buf[(inner.x + sx as u16, inner.y + sy as u16)];
             match c.ink {
                 Some(ink) => {
-                    cell.set_char(c.ch).set_fg(rgb(ink.rgb()));
+                    let on = c.piece.is_some_and(|i| live.get(i).copied().unwrap_or(false));
+                    cell.set_char(c.ch).set_fg(if on { WIRE_ON } else { rgb(ink.rgb()) });
                 }
                 None => {
                     // the plate's grid, faintly
@@ -856,7 +878,7 @@ fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
         }
     }
     // the centre of mass
-    if focused {
+    if focused && !app.running() {
         let b = crate::chassis::Build::of(&look, &app.design);
         let (x, y) = ((hull::MID_X + b.com_x / hull::CELL_M).floor() as i32, (hull::MID_Y - b.com_y / hull::ROW_M).floor() as i32);
         let (sx, sy) = (x - off_x, y - off_y);
@@ -876,7 +898,7 @@ fn hull_panel(f: &mut Frame, app: &mut App, area: Rect) {
         }
     }
     // the cursor
-    if focused {
+    if focused && !app.running() {
         let (sx, sy) = (app.hull.cx - off_x, app.hull.cy - off_y);
         if sx >= 0 && sy >= 0 && sx < iw && sy < ih {
             let cell = &mut buf[(inner.x + sx as u16, inner.y + sy as u16)];
@@ -2103,6 +2125,18 @@ mod tests {
         key(&mut app, KeyCode::Char('p'));
         key(&mut app, KeyCode::Char('b'));
         std::fs::write(format!("{dir}/bench-wide.ansi"), screen_ansi(&mut app, 160, 42)).unwrap();
+        // a run on a wide screen, the live wiring and the live hull
+        app.screen = Screen::Bench;
+        app.design = crate::design::Design::from_text(crate::design::KETTLE).unwrap();
+        app.relayout();
+        app.ch = challenge::by_id("laundry").unwrap();
+        app.run();
+        for _ in 0..150 {
+            app.tick();
+        }
+        app.arena_view = false;
+        std::fs::write(format!("{dir}/live-wide.ansi"), screen_ansi(&mut app, 160, 42)).unwrap();
+        app.stop();
         // the garage: a turning rover at 100x30, its plate at 120x45
         app.garage = [crate::design::NIGHTJAR, crate::design::KETTLE, crate::design::COMET]
             .iter()
