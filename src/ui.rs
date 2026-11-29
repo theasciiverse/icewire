@@ -575,7 +575,7 @@ THE HULL
   g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done
   Where a sensor sits is where it looks: an eye put on the right side is a right ranger, and setting its mount on the bench moves it. While a rover's hull is made from its parts, every part places itself; once you change the hull it is yours, and each part you add asks to be placed (Enter takes the suggested spot). A part with no body stops the rover from running.
   Mouse: click a piece to pick it up, drag it, let go to put it down; right-click takes it off; in paint mode, click and drag to paint.
-  The build drives: treads, wheels, skis, track pods, walker legs and spider legs, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide; track pods grip nearly like treads and are a little quicker; legs never slide and step round sharply but walk slowly, spider legs slowest and grippiest of all. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
+  The build drives: treads, wheels, skis, track pods, walker legs, spider legs and hover skirts, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide; track pods grip nearly like treads and are a little quicker; legs never slide and step round sharply but walk slowly, spider legs slowest and grippiest of all; hover skirts are the fastest flat out but hardly grip, turn wide and drift on. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
 
 THE ARENA
   Space  pause      .  one tick at a time      f  faster      -  slower
@@ -1873,6 +1873,33 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), loo
         let tick_col = ink(crate::hull::Ink::Wheel);
         for &([l, t, rr, b], left, feet) in &sk.tracks {
             let odo = r.odo[if left { 0 } else { 1 }];
+            if feet == crate::hull::HOVER {
+                // a hover skirt: spray dots round its edge, creeping round
+                // as the fan pushes
+                let edge = [(l, t, rr, t), (rr, t, rr, b), (rr, b, l, b), (l, b, l, t)];
+                let per: f64 = edge.iter().map(|&(a, b2, c, d)| (c - a).hypot(d - b2)).sum();
+                let gap = 0.06;
+                let mut s = odo.rem_euclid(gap);
+                while s < per {
+                    let mut at = s;
+                    for &(ax, ay, bx, by) in &edge {
+                        let len = (bx - ax).hypot(by - ay);
+                        if at <= len {
+                            let f = at / len.max(1e-9);
+                            let (wx, wy) = to_world(ax + (bx - ax) * f, ay + (by - ay) * f);
+                            let dx = (wx * sc.dpm).floor() as i32 - ox * 2;
+                            let dy = (wy * sc.dpm).floor() as i32 - oy * 4;
+                            const BITS: [[u8; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+                            let cell = dots.entry((dx.div_euclid(2), dy.div_euclid(4))).or_insert((0, tick_col));
+                            cell.0 |= BITS[dx.rem_euclid(2) as usize][dy.rem_euclid(4) as usize];
+                            break;
+                        }
+                        at -= len;
+                    }
+                    s += gap;
+                }
+                continue;
+            }
             if feet > 0 {
                 // legs: a foot at the outer edge for each, swinging fore and
                 // aft as the side walks, neighbours out of step
@@ -2445,7 +2472,7 @@ mod tests {
             std::fs::write(format!("{dir}/chassis-{n}-arena.ansi"), screen_ansi(&mut a, 100, 30)).unwrap();
         }
         // every drive, in the hull (big) and walking or rolling in the arena
-        for key in ["pods", "legs", "spider"] {
+        for key in ["pods", "legs", "spider", "hover"] {
             let mut a = App::new(false);
             let mut d = crate::design::Design::from_text(crate::design::SPROCKET).unwrap();
             let mut h = d.look();

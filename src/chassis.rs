@@ -50,6 +50,10 @@ pub const LEGS: Track = Track { name: "walker legs", thrust: 1.05, drag_fwd: 1.3
 /// turning on the spot fastest of all.
 pub const SPIDER: Track = Track { name: "spider legs", thrust: 1.25, drag_fwd: 1.8, drag_side: 2.2, turn: 1.5 };
 
+/// A hover skirt a side, a fan blowing under it: the fastest thing on
+/// the ice flat out, but it hardly grips, turns wide and drifts on.
+pub const HOVER: Track = Track { name: "hover skirts", thrust: 0.7, drag_fwd: 0.4, drag_side: 0.15, turn: 0.55 };
+
 /// The track a piece is, if it is one.
 pub fn track_of(key: &str) -> Option<Track> {
     match key {
@@ -59,6 +63,7 @@ pub fn track_of(key: &str) -> Option<Track> {
         "pods" => Some(PODS),
         "legs" => Some(LEGS),
         "spider" => Some(SPIDER),
+        "hover" => Some(HOVER),
         _ => None,
     }
 }
@@ -72,6 +77,7 @@ pub fn mass_of(key: &str) -> f64 {
         "pods" => 2.2,
         "legs" => 1.6,
         "spider" => 2.0,
+        "hover" => 1.0,
         "gun" | "cupola" => 1.5,
         "lobber" => 2.0,
         "radar" | "mast" => 0.8,

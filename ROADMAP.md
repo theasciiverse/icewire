@@ -194,13 +194,16 @@ bench, and building wanted a proper stock of parts with prices.
       first five league nights won, with its note on the result card:
       wheels, lens, grille, fin and ballast; the Skiff, skis, mast,
       spotlight and aerial; the cupola, armour and beacon; the Hauler and
-      the spoiler; walker legs, spider legs and a pennant. Track pods
+      the spoiler and hover skirts; walker legs, spider legs and a pennant. Track pods
       come with the Skiff.
 - [x] **Running gear.** Track pods (two short tracked pods a side, after
-      ATV track kits), walker legs and spider legs join treads, wheels
-      and skis; legs step in the arena, a foot swinging per leg. Each has
+      ATV track kits), walker legs, spider legs and hover skirts join
+      treads, wheels and skis; legs step in the arena, a foot swinging
+      per leg, and spray runs round a hover skirt. Each has
       its trade (tracks_table): pods a little quicker and heavier, legs
-      slow, grippy and strong pushers, spider legs win the Puck fastest.
+      slow, grippy and strong pushers, spider legs win the Puck fastest,
+      hover skirts the fastest in races and lost on the Puck and in the
+      dome.
 - [x] **Armour and ballast.** Armour plate takes a quarter off every hit on
       the side it covers (each more plate a quarter of what is left);
       ballast is dead weight. Both weigh, so both slow the rover.

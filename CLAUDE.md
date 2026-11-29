@@ -112,7 +112,9 @@ Besides wired rovers and Lua, Icewire is meant to be playable by programs:
 and drawn twice as big, a stock of pieces with prices, a budget per
 challenge, crates from Earth as the league goes on, armour and ballast, and
 running gear beyond treads, wheels and skis: track pods, walker legs,
-spider legs (`chassis::PODS`, `LEGS`, `SPIDER`).
+spider legs, hover skirts (`chassis::PODS`, `LEGS`, `SPIDER`, `HOVER`;
+on hover skirts plain Homer gets two stars in Ring Hall, the price of
+being fastest flat out).
 Before it, 0.6.0, rovers built from pieces, built 2026-11-28 (design in `LOOKS.md`):
 a hull editor beside the bench, the arena drawn from the pieces, and the
 build driving the rover; after 0.1.0 (the bench and the arena), 0.2.0

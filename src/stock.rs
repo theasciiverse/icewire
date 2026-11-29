@@ -32,7 +32,7 @@ pub const CRATES: [Crate; 6] = [
     Crate { title: "Spares from Houston", note: "Oskar signs for a crate off the supply shuttle: spares from a robotics lab in Houston, packed in shredded newspaper." },
     Crate { title: "The Kiruna crate", note: "A crate from the mining school in Kiruna comes in, with a note in Swedish nobody can read, a narrow little hull and tracked pods for snow." },
     Crate { title: "Surplus from Bangalore", note: "Ruben's friend at the Bangalore yard has sent surplus: a cupola, armour plate and a rooftop beacon, all scuffed." },
-    Crate { title: "The Rotterdam pallet", note: "A whole pallet from a Rotterdam dock firm arrives, bolted to a hull so wide it barely fits the lift." },
+    Crate { title: "The Rotterdam pallet", note: "A whole pallet from a Rotterdam dock firm arrives, bolted to a hull so wide it barely fits the lift, with a pair of hover skirts off a harbour ferry tied on top." },
     Crate { title: "The Osaka box", note: "A long box from a walking-machine lab in Osaka: two kinds of legs, and a pennant somebody tucked in for the winner." },
 ];
 
@@ -48,6 +48,7 @@ pub static STOCK: &[Stock] = &[
     Stock { key: "pods", cost: 50, crate_no: 2, blurb: "Two short tracked pods a side: nearly a tread's grip, a little quicker." },
     Stock { key: "legs", cost: 60, crate_no: 5, blurb: "Two legs a side: they never slide and step round sharply, but they walk, not roll." },
     Stock { key: "spider", cost: 80, crate_no: 5, blurb: "Four legs a side: slow, but nothing grips the ice like them or turns on the spot faster." },
+    Stock { key: "hover", cost: 70, crate_no: 4, blurb: "A hover skirt a side: fastest of all flat out, but it hardly grips and drifts on round corners." },
     // weapons
     Stock { key: "gun", cost: 60, crate_no: 0, blurb: "A turret for the pellet gun, barrel to the front." },
     Stock { key: "cupola", cost: 60, crate_no: 3, blurb: "A rounder housing for the pellet gun; shoots the same." },

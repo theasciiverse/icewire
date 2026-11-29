@@ -127,7 +127,7 @@ Every piece comes from the station's stores and has a price, and every
 challenge has a budget, shown in the header: a rover over budget does not
 run. The stores start with the Mule and the basics, and a crate from
 Earth comes in after each league night won (wheels, the Skiff, skis,
-track pods, armour, the Hauler, walker and spider legs, more decoration). Armour plate takes a quarter off every
+track pods, armour, the Hauler, hover skirts, walker and spider legs, more decoration). Armour plate takes a quarter off every
 hit on the side it covers; ballast is dead weight, for not being shoved.
 
 | Key | In the hull |
@@ -150,7 +150,8 @@ slow off the mark and hard to shove. Wheels are quicker but slide on the
 ice; skis glide far and turn wide; track pods grip nearly like treads and
 are a little quicker; walker legs never slide and push harder but walk
 slowly; spider legs are the slowest, grippiest and strongest pushers of
-all. Weight off the middle pulls the rover to that side, tracks set wide
+all; hover skirts are the fastest flat out, but hardly grip and drift on
+round corners. Weight off the middle pulls the rover to that side, tracks set wide
 turn slower, and a turret off centre kicks it round
 with every shot. Chips, eyes, whiskers, logic and decoration weigh
 nothing. The side panel shows mass, top speed, spin and grip as you

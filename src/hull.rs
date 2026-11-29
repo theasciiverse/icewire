@@ -412,6 +412,19 @@ pub static LIBRARY: &[Piece] = &[
         arena: Arena::Panel,
     },
     Piece {
+        key: "hover",
+        name: "Hover skirt",
+        body_of: &[Kind::TrackLeft, Kind::TrackRight],
+        ink: Ink::Tread,
+        accent: Some(("(◎)", Ink::Wheel)),
+        stamps: &[&[
+            "╭───╮", "│▒▒▒│", "│▒▒▒│", "│(◎)│", "│▒▒▒│", "│▒▒▒│", "│▒▒▒│", "│▒▒▒│", "│▒▒▒│", "│▒▒▒│", "│▒▒▒│", "│▒▒▒│", "│(◎)│", "│▒▒▒│",
+            "│▒▒▒│", "╰───╯",
+        ]],
+        base: false,
+        arena: Arena::Panel,
+    },
+    Piece {
         key: "gun",
         name: "Pellet turret",
         body_of: &[Kind::PelletGun],
@@ -1470,6 +1483,10 @@ pub fn ansi(h: &Hull) -> String {
 
 /// The small arena version of a hull, made once per run: paint per plate
 /// cell, lines and glyphs in the rover's own metres (x right, y forward).
+/// The feet count `Sketch::tracks` gives a hover skirt: no feet, no
+/// wheels, a ripple round its edge instead.
+pub const HOVER: u8 = u8::MAX;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sketch {
     pub paint: Vec<Option<(u8, u8, u8)>>,
@@ -1478,7 +1495,8 @@ pub struct Sketch {
     pub glyphs: Vec<(f64, f64, char, Ink, Option<u32>)>,
     /// Each track's rectangle in the rover's metres (left, front, right,
     /// back), whether it drives on the left, and how many feet it walks on
-    /// (0 for treads, wheels, pods and skis, which roll).
+    /// (0 for treads, wheels, pods and skis, which roll; `HOVER` for a
+    /// hover skirt, which floats).
     pub tracks: Vec<([f64; 4], bool, u8)>,
     /// How far from the middle anything reaches, in metres.
     pub reach: f64,
@@ -1519,6 +1537,7 @@ impl Sketch {
                 let feet = match pl.key {
                     "legs" => 2,
                     "spider" => 4,
+                    "hover" => HOVER,
                     _ => 0,
                 };
                 tracks.push(([l, t, r, b], (x0 + x1) / 2.0 < MID_X, feet));

@@ -1095,7 +1095,7 @@ wire 10 to 5 back
         ];
         for (ch, src) in cases {
             let mut row = format!("{ch:<12} {:<10}", Design::from_text(&src).unwrap().name);
-            for t in ["tread", "wheels", "skis", "pods", "legs", "spider"] {
+            for t in ["tread", "wheels", "skis", "pods", "legs", "spider", "hover"] {
                 let mut d = Design::from_text(&src).unwrap();
                 let mut h = d.look();
                 for p in h.pieces.iter_mut().filter(|p| p.key == "tread") {
