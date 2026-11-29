@@ -30,14 +30,14 @@ color = "truecolor"
 mouse = true
 glyphs = ["braille"]
 
-# 100x30, `icewire --demo`: the league, night 4's scene, Sleet's hull
-# (its turret swapped for the cupola), the battle in the boiler room with
-# the live bench at about 21-25 s, the scene after, then
-# the same rover compiled to Lua, read and run again
-# (asciiverse/record-preview.sh)
+# 100x30, `icewire --demo`: the league, night 4's scene, Sleet's hull (its
+# turret swapped for the cupola), the versus card and the battle in the
+# boiler room with a stretch on the live bench, the scene after, then the
+# same rover compiled to Lua, read and run again
+# (asciiverse/record-preview.sh); the still is the versus card
 [media]
 cast = "asciiverse/icewire.cast"
-thumbnail_at = 15.0
+thumbnail_at = 13.0
 
 [release]
 source = "github"

@@ -13,7 +13,8 @@ ranger's number dropping under 3, there is the compare flipping on,
 there go the tracks easing off for the corner.
 
 Beside the wiring sits the rover's body, built from pieces you pick and
-place: treads with their road wheels, wheels or skis, a turret, a slush
+place on a light Skiff, a Mule or a heavy Hauler: treads with their road
+wheels, wheels or skis, a turret, a slush
 mortar, a radar dish, eyes for the rangers, and fins, lights, a spoiler
 or a rooftop beacon just because. Paint it any of twelve colours. Where an
 eye sits is where it looks, and the build drives: a heavy rover is slow
