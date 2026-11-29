@@ -42,6 +42,13 @@ pub struct Track {
 pub const TREADS: Track = Track { name: "treads", thrust: 1.0, drag_fwd: 1.0, drag_side: 1.0, turn: 1.0 };
 pub const WHEELS: Track = Track { name: "wheels", thrust: 1.0, drag_fwd: 0.7, drag_side: 0.55, turn: 1.0 };
 pub const SKIS: Track = Track { name: "skis", thrust: 0.75, drag_fwd: 0.4, drag_side: 0.35, turn: 0.7 };
+/// Two short tracked pods a side: nearly a tread's grip, a little quicker.
+pub const PODS: Track = Track { name: "track pods", thrust: 1.0, drag_fwd: 0.9, drag_side: 0.8, turn: 0.9 };
+/// Two legs a side: they never slide, and step round sharply, but walk.
+pub const LEGS: Track = Track { name: "walker legs", thrust: 1.05, drag_fwd: 1.3, drag_side: 1.6, turn: 1.15 };
+/// Four legs a side: slow, gripping the ice like nothing else and
+/// turning on the spot fastest of all.
+pub const SPIDER: Track = Track { name: "spider legs", thrust: 1.25, drag_fwd: 1.8, drag_side: 2.2, turn: 1.5 };
 
 /// The track a piece is, if it is one.
 pub fn track_of(key: &str) -> Option<Track> {
@@ -49,6 +56,9 @@ pub fn track_of(key: &str) -> Option<Track> {
         "tread" => Some(TREADS),
         "wheels" => Some(WHEELS),
         "skis" => Some(SKIS),
+        "pods" => Some(PODS),
+        "legs" => Some(LEGS),
+        "spider" => Some(SPIDER),
         _ => None,
     }
 }
@@ -59,6 +69,9 @@ pub fn mass_of(key: &str) -> f64 {
         "tread" => 2.0,
         "wheels" => 1.2,
         "skis" => 0.8,
+        "pods" => 2.2,
+        "legs" => 1.6,
+        "spider" => 2.0,
         "gun" | "cupola" => 1.5,
         "lobber" => 2.0,
         "radar" | "mast" => 0.8,

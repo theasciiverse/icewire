@@ -373,6 +373,45 @@ pub static LIBRARY: &[Piece] = &[
         arena: Arena::Panel,
     },
     Piece {
+        key: "pods",
+        name: "Track pods",
+        body_of: &[Kind::TrackLeft, Kind::TrackRight],
+        ink: Ink::Tread,
+        accent: Some(("┬┴│", Ink::Trim)),
+        stamps: &[&[
+            "╓───╖", "║▚▚▚║", "║▞▞▞║", "║▚▚▚║", "║▞▞▞║", "╙─┬─╜", "..│..", "..│..", "..│..", "..│..", "╓─┴─╖", "║▚▚▚║", "║▞▞▞║", "║▚▚▚║",
+            "║▞▞▞║", "╙───╜",
+        ]],
+        base: false,
+        arena: Arena::Panel,
+    },
+    Piece {
+        key: "legs",
+        name: "Walker legs",
+        body_of: &[Kind::TrackLeft, Kind::TrackRight],
+        ink: Ink::Tread,
+        accent: Some(("▄▖▀▘◙", Ink::Wheel)),
+        stamps: &[&[
+            "▄▖...", ".╲...", "..╲..", "...╲.", "....◙", "....║", "....║", "....║", "....║", "....║", "....║", "....◙", "...╱.", "..╱..",
+            ".╱...", "▀▘...",
+        ]],
+        base: false,
+        arena: Arena::Panel,
+    },
+    Piece {
+        key: "spider",
+        name: "Spider legs",
+        body_of: &[Kind::TrackLeft, Kind::TrackRight],
+        ink: Ink::Tread,
+        accent: Some(("┃┓┫┛", Ink::Wheel)),
+        stamps: &[&[
+            "╲....", ".╲...", "..╲..", "...╲┓", "....┃", "╶───┫", "....┃", "....┃", "....┃", "....┃", "╶───┫", "....┃", "...╱┛", "..╱..",
+            ".╱...", "╱....",
+        ]],
+        base: false,
+        arena: Arena::Panel,
+    },
+    Piece {
         key: "gun",
         name: "Pellet turret",
         body_of: &[Kind::PelletGun],
@@ -717,6 +756,9 @@ fn mirror_glyph(c: char) -> char {
         ('╭', '╮'),
         ('╰', '╯'),
         ('╴', '╶'),
+        ('┏', '┓'),
+        ('┗', '┛'),
+        ('┣', '┫'),
     ];
     for &(a, b) in PAIRS {
         if c == a {
@@ -1435,8 +1477,9 @@ pub struct Sketch {
     /// Key pieces: where, the glyph, its ink, and the part it is the body of.
     pub glyphs: Vec<(f64, f64, char, Ink, Option<u32>)>,
     /// Each track's rectangle in the rover's metres (left, front, right,
-    /// back) and whether it drives on the left, for rolling treads.
-    pub tracks: Vec<([f64; 4], bool)>,
+    /// back), whether it drives on the left, and how many feet it walks on
+    /// (0 for treads, wheels, pods and skis, which roll).
+    pub tracks: Vec<([f64; 4], bool, u8)>,
     /// How far from the middle anything reaches, in metres.
     pub reach: f64,
 }
@@ -1473,7 +1516,12 @@ impl Sketch {
             if pc.body_of.contains(&Kind::TrackLeft) {
                 let (l, t) = to_local(x0 + 0.5, y0 + 0.5);
                 let (r, b) = to_local(x1 - 0.5, y1 - 0.5);
-                tracks.push(([l, t, r, b], (x0 + x1) / 2.0 < MID_X));
+                let feet = match pl.key {
+                    "legs" => 2,
+                    "spider" => 4,
+                    _ => 0,
+                };
+                tracks.push(([l, t, r, b], (x0 + x1) / 2.0 < MID_X, feet));
             }
             if pc.arena == Arena::Panel {
                 let (r, g, b) = pc.ink.rgb();

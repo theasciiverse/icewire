@@ -110,7 +110,9 @@ Besides wired rovers and Lua, Icewire is meant to be playable by programs:
 
 0.7.0, the stores, built 2026-11-29: the hull in its own tab at every size
 and drawn twice as big, a stock of pieces with prices, a budget per
-challenge, crates from Earth as the league goes on, armour and ballast.
+challenge, crates from Earth as the league goes on, armour and ballast, and
+running gear beyond treads, wheels and skis: track pods, walker legs,
+spider legs (`chassis::PODS`, `LEGS`, `SPIDER`).
 Before it, 0.6.0, rovers built from pieces, built 2026-11-28 (design in `LOOKS.md`):
 a hull editor beside the bench, the arena drawn from the pieces, and the
 build driving the rover; after 0.1.0 (the bench and the arena), 0.2.0

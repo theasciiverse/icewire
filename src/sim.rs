@@ -1095,7 +1095,7 @@ wire 10 to 5 back
         ];
         for (ch, src) in cases {
             let mut row = format!("{ch:<12} {:<10}", Design::from_text(&src).unwrap().name);
-            for t in ["tread", "wheels", "skis"] {
+            for t in ["tread", "wheels", "skis", "pods", "legs", "spider"] {
                 let mut d = Design::from_text(&src).unwrap();
                 let mut h = d.look();
                 for p in h.pieces.iter_mut().filter(|p| p.key == "tread") {
@@ -1108,7 +1108,7 @@ wire 10 to 5 back
                     Outcome::Won(_) => format!("won {:.1}s {}*", s.secs(), s.ch.stars(s.secs(), s.rovers[0].rover.charge)),
                     _ => "lost".to_string(),
                 };
-                row.push_str(&format!("  {t}: {res:<16}"));
+                row.push_str(&format!("  {t}: {res:<13}"));
             }
             println!("{row}");
         }

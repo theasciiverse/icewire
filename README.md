@@ -127,7 +127,7 @@ Every piece comes from the station's stores and has a price, and every
 challenge has a budget, shown in the header: a rover over budget does not
 run. The stores start with the Mule and the basics, and a crate from
 Earth comes in after each league night won (wheels, the Skiff, skis,
-armour, the Hauler, more decoration). Armour plate takes a quarter off every
+track pods, armour, the Hauler, walker and spider legs, more decoration). Armour plate takes a quarter off every
 hit on the side it covers; ballast is dead weight, for not being shoved.
 
 | Key | In the hull |
@@ -144,11 +144,14 @@ hit on the side it covers; ballast is dead weight, for not being shoved.
 | g | draw by hand: type a name, a number or art on the plate; Tab and Enter for glyphs hard to type |
 | b | the Wiring tab |
 
-The build drives the rover. Treads, wheels and skis, the turret, the
-mortar, radar dishes, bumpers, armour and ballast have weight: a heavy rover is slow off
-the mark and hard to shove. Wheels are quicker but slide on the ice, skis
-glide far and turn wide, weight off the middle pulls the rover to that
-side, tracks set wide turn slower, and a turret off centre kicks it round
+The build drives the rover. The running gear, the turret, the mortar,
+radar dishes, bumpers, armour and ballast have weight: a heavy rover is
+slow off the mark and hard to shove. Wheels are quicker but slide on the
+ice; skis glide far and turn wide; track pods grip nearly like treads and
+are a little quicker; walker legs never slide and push harder but walk
+slowly; spider legs are the slowest, grippiest and strongest pushers of
+all. Weight off the middle pulls the rover to that side, tracks set wide
+turn slower, and a turret off centre kicks it round
 with every shot. Chips, eyes, whiskers, logic and decoration weigh
 nothing. The side panel shows mass, top speed, spin and grip as you
 build, and marks the centre of mass on the plate.

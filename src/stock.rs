@@ -30,10 +30,10 @@ pub struct Crate {
 pub const CRATES: [Crate; 6] = [
     Crate { title: "The station's stores", note: "" },
     Crate { title: "Spares from Houston", note: "Oskar signs for a crate off the supply shuttle: spares from a robotics lab in Houston, packed in shredded newspaper." },
-    Crate { title: "The Kiruna crate", note: "A crate from the mining school in Kiruna comes in, with a note in Swedish nobody can read and a narrow little hull." },
+    Crate { title: "The Kiruna crate", note: "A crate from the mining school in Kiruna comes in, with a note in Swedish nobody can read, a narrow little hull and tracked pods for snow." },
     Crate { title: "Surplus from Bangalore", note: "Ruben's friend at the Bangalore yard has sent surplus: a cupola, armour plate and a rooftop beacon, all scuffed." },
     Crate { title: "The Rotterdam pallet", note: "A whole pallet from a Rotterdam dock firm arrives, bolted to a hull so wide it barely fits the lift." },
-    Crate { title: "Hana's parcel", note: "A small parcel addressed to the league, from Hana's sister: a pennant for the winning rover, and tomato seeds." },
+    Crate { title: "The Osaka box", note: "A long box from a walking-machine lab in Osaka: two kinds of legs, and a pennant somebody tucked in for the winner." },
 ];
 
 pub static STOCK: &[Stock] = &[
@@ -45,6 +45,9 @@ pub static STOCK: &[Stock] = &[
     Stock { key: "tread", cost: 40, crate_no: 0, blurb: "Grips best and turns on the spot; the heaviest." },
     Stock { key: "wheels", cost: 30, crate_no: 1, blurb: "Lighter and quicker off the line; slide in hard corners." },
     Stock { key: "skis", cost: 35, crate_no: 2, blurb: "The lightest and fastest flat out; wide, slow turns and little grip." },
+    Stock { key: "pods", cost: 50, crate_no: 2, blurb: "Two short tracked pods a side: nearly a tread's grip, a little quicker." },
+    Stock { key: "legs", cost: 60, crate_no: 5, blurb: "Two legs a side: they never slide and step round sharply, but they walk, not roll." },
+    Stock { key: "spider", cost: 80, crate_no: 5, blurb: "Four legs a side: slow, but nothing grips the ice like them or turns on the spot faster." },
     // weapons
     Stock { key: "gun", cost: 60, crate_no: 0, blurb: "A turret for the pellet gun, barrel to the front." },
     Stock { key: "cupola", cost: 60, crate_no: 3, blurb: "A rounder housing for the pellet gun; shoots the same." },
@@ -107,7 +110,7 @@ pub fn shelf(p: &hull::Piece) -> &'static str {
         return "Chassis";
     }
     match p.body_of.first() {
-        Some(Kind::TrackLeft | Kind::TrackRight) => "Tracks",
+        Some(Kind::TrackLeft | Kind::TrackRight) => "Running gear",
         Some(Kind::PelletGun | Kind::Lobber) => "Weapons",
         Some(_) => "Sensors",
         None if matches!(p.key, "armour" | "ballast") => "Armour and weight",
@@ -115,7 +118,7 @@ pub fn shelf(p: &hull::Piece) -> &'static str {
     }
 }
 
-pub const SHELVES: [&str; 6] = ["Chassis", "Tracks", "Weapons", "Sensors", "Armour and weight", "Decoration"];
+pub const SHELVES: [&str; 6] = ["Chassis", "Running gear", "Weapons", "Sensors", "Armour and weight", "Decoration"];
 
 #[cfg(test)]
 mod tests {

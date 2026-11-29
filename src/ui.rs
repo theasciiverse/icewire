@@ -575,7 +575,7 @@ THE HULL
   g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done
   Where a sensor sits is where it looks: an eye put on the right side is a right ranger, and setting its mount on the bench moves it. While a rover's hull is made from its parts, every part places itself; once you change the hull it is yours, and each part you add asks to be placed (Enter takes the suggested spot). A part with no body stops the rover from running.
   Mouse: click a piece to pick it up, drag it, let go to put it down; right-click takes it off; in paint mode, click and drag to paint.
-  The build drives: treads, wheels and skis, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
+  The build drives: treads, wheels, skis, track pods, walker legs and spider legs, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide; track pods grip nearly like treads and are a little quicker; legs never slide and step round sharply but walk slowly, spider legs slowest and grippiest of all. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
 
 THE ARENA
   Space  pause      .  one tick at a time      f  faster      -  slower
@@ -1871,8 +1871,29 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), loo
     // rolling treads: ticks across each track, moving as it rolls
     if sc.tw >= 8 {
         let tick_col = ink(crate::hull::Ink::Wheel);
-        for &([l, t, rr, b], left) in &sk.tracks {
+        for &([l, t, rr, b], left, feet) in &sk.tracks {
             let odo = r.odo[if left { 0 } else { 1 }];
+            if feet > 0 {
+                // legs: a foot at the outer edge for each, swinging fore and
+                // aft as the side walks, neighbours out of step
+                let outer = if left { l } else { rr };
+                let len = t - b;
+                let swing = len / (feet as f64 * 3.0);
+                for i in 0..feet {
+                    let mid = b + len * (i as f64 + 0.5) / feet as f64;
+                    let phase = odo * 40.0 + if i % 2 == 0 { 0.0 } else { std::f64::consts::PI };
+                    let y = mid + swing * crate::geom::sin(phase);
+                    for (fx, fy) in [(outer, y), (outer + if left { 0.012 } else { -0.012 }, y)] {
+                        let (wx, wy) = to_world(fx, fy);
+                        let dx = (wx * sc.dpm).floor() as i32 - ox * 2;
+                        let dy = (wy * sc.dpm).floor() as i32 - oy * 4;
+                        const BITS: [[u8; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+                        let cell = dots.entry((dx.div_euclid(2), dy.div_euclid(4))).or_insert((0, tick_col));
+                        cell.0 |= BITS[dx.rem_euclid(2) as usize][dy.rem_euclid(4) as usize];
+                    }
+                }
+                continue;
+            }
             let gap = 0.09;
             let phase = odo.rem_euclid(gap);
             let mut y = b + phase;
@@ -2422,6 +2443,30 @@ mod tests {
                 a.tick();
             }
             std::fs::write(format!("{dir}/chassis-{n}-arena.ansi"), screen_ansi(&mut a, 100, 30)).unwrap();
+        }
+        // every drive, in the hull (big) and walking or rolling in the arena
+        for key in ["pods", "legs", "spider"] {
+            let mut a = App::new(false);
+            let mut d = crate::design::Design::from_text(crate::design::SPROCKET).unwrap();
+            let mut h = d.look();
+            for p in h.pieces.iter_mut().filter(|p| p.key == "tread") {
+                p.key = key;
+            }
+            d.hull = Some(h);
+            a.design = d;
+            a.relayout();
+            a.screen = Screen::Bench;
+            a.hull.focus = true;
+            std::fs::write(format!("{dir}/drive-{key}-hull.ansi"), screen_ansi(&mut a, 140, 56)).unwrap();
+            a.hull.focus = false;
+            a.ch = challenge::by_id("boiler-room").unwrap();
+            a.run();
+            for step in 0..3 {
+                for _ in 0..(if step == 0 { 120 } else { 6 }) {
+                    a.tick();
+                }
+                std::fs::write(format!("{dir}/drive-{key}-arena-{step}.ansi"), screen_ansi(&mut a, 100, 30)).unwrap();
+            }
         }
         // the versus card before a fight
         let mut v = App::new(false);
