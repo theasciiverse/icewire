@@ -217,6 +217,18 @@ impl Rover {
         }
     }
 
+    /// Which side faces a world point: 0 nose, 1 right, 2 tail, 3 left;
+    /// None right on top of it.
+    fn side_of(&self, wx: f64, wy: f64) -> Option<usize> {
+        let (dx, dy) = (wx - self.x, wy - self.y);
+        let (s, c) = (crate::geom::sin(self.h), crate::geom::cos(self.h));
+        let (lx, ly) = (dx * c + dy * s, dx * s - dy * c);
+        if lx.hypot(ly) < 1e-6 {
+            return None;
+        }
+        Some(if ly.abs() >= lx.abs() { if ly > 0.0 { 0 } else { 2 } } else if lx > 0.0 { 1 } else { 3 })
+    }
+
     pub(crate) fn new(x: f64, y: f64, heading_deg: f64) -> Rover {
         Rover { x, y, h: rad(heading_deg), vx: 0.0, vy: 0.0, spin: 0.0, drive: Drive::default(), bumps: [false; 4], fell: None, next_cp: 0, trail: VecDeque::new(), charge: CHARGE, stalled: None, reload_pellet: 0, reload_lob: 0, hit_at: None, odo: [0.0, 0.0], scorch: Vec::new() }
     }
@@ -542,10 +554,16 @@ impl Sim {
         self.rovers[i].design.name.clone()
     }
 
-    /// Takes charge off rover `j`, and stalls it at 0.
-    fn hurt(&mut self, j: usize, amount: f64, what: &str) {
+    /// Takes charge off rover `j` for a hit from world point `from`, less
+    /// on a side its armour covers, and stalls it at 0.
+    fn hurt(&mut self, j: usize, amount: f64, what: &str, from: (f64, f64)) {
         let tick = self.tick;
+        let armour = self.rovers[j].build.armour;
         let r = &mut self.rovers[j].rover;
+        let amount = match r.side_of(from.0, from.1) {
+            Some(side) => crate::chassis::armoured(amount, armour[side]),
+            None => amount,
+        };
         if !r.active() {
             return;
         }
@@ -627,7 +645,7 @@ impl Sim {
                     r.scorch_from(px, py);
                     self.splashes.push((px, py, self.tick, false));
                     if self.ch.goal == Goal::Battle {
-                        self.hurt(j, PELLET_HIT, "A pellet");
+                        self.hurt(j, PELLET_HIT, "A pellet", (px, py));
                     }
                 }
             }
@@ -662,7 +680,7 @@ impl Sim {
                     r.vy += uy * LOB_PUSH * light;
                     r.scorch_from(l.x1, l.y1);
                     if self.ch.goal == Goal::Battle {
-                        self.hurt(j, LOB_HIT, "A slush ball");
+                        self.hurt(j, LOB_HIT, "A slush ball", (l.x1, l.y1));
                     }
                 }
             }
@@ -1098,6 +1116,60 @@ wire 10 to 5 back
 
     /// How each chassis does with the same wiring: cargo test --release
     /// chassis_table -- --ignored --nocapture
+    /// Armour plates across the nose (and then the sides) with the same
+    /// wiring in each battle: `cargo test --release armour_table --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn armour_table() {
+        let cases: Vec<(&str, String)> = vec![("boiler-room", GUNNER.to_string()), ("laundry", BRAWLER.to_string()), ("laundry", GUNNER.to_string()), ("dome", BRAWLER.to_string()), ("dome", fighter(80, 5, 1.0, 0.0, 10.0))];
+        let spots = [(0, 0, crate::hull::Face::N), (0, 0, crate::hull::Face::W), (0, 0, crate::hull::Face::E)];
+        for (ch, src) in cases {
+            let mut row = format!("{ch:<12} {:<10}", Design::from_text(&src).unwrap().name);
+            for n in 0..=3 {
+                let mut d = Design::from_text(&src).unwrap();
+                let mut h = d.look();
+                for &(_, _, face) in spots.iter().take(n) {
+                    // the free spot on that side nearest its middle
+                    let want = match face {
+                        crate::hull::Face::N => crate::parts::Mount::Nose,
+                        crate::hull::Face::E => crate::parts::Mount::Right,
+                        crate::hull::Face::S => crate::parts::Mount::Tail,
+                        crate::hull::Face::W => crate::parts::Mount::Left,
+                    };
+                    let mut best: Option<(i32, crate::hull::Placed)> = None;
+                    for y in 0..crate::hull::PLATE_H {
+                        for x in 0..crate::hull::PLATE_W {
+                            let p = crate::hull::Placed { key: "armour", x, y, face, mirror: false, part: None };
+                            if crate::hull::side_of(&p) != want || !h.fits(&p, None) {
+                                continue;
+                            }
+                            let (w, hh) = p.size();
+                            let d = if matches!(want, crate::parts::Mount::Left | crate::parts::Mount::Right) { (2 * y + hh - 26).abs() } else { (2 * x + w - 39).abs() };
+                            if best.as_ref().is_none_or(|b| d < b.0) {
+                                best = Some((d, p));
+                            }
+                        }
+                    }
+                    if let Some((_, p)) = best {
+                        h.pieces.push(p);
+                    }
+                }
+                let plates = h.pieces.iter().filter(|p| p.key == "armour").count();
+                let cost = crate::stock::hull_cost(&h);
+                d.hull = Some(h);
+                let mut s = Sim::new(challenge::by_id(ch).unwrap(), d);
+                s.run(u32::MAX);
+                let res = match s.outcome {
+                    Outcome::Won(_) => format!("won {:.0}% {}*", s.rovers[0].rover.charge, s.ch.stars(s.secs(), s.rovers[0].rover.charge)),
+                    _ => "lost".to_string(),
+                };
+                row.push_str(&format!("  {plates}p {cost}cr: {res:<12}"));
+            }
+            println!("{row}");
+        }
+    }
+
     #[test]
     #[ignore]
     fn chassis_table() {

@@ -34,6 +34,8 @@ pub struct Challenge {
     pub opponent: Option<&'static str>,
     /// What the compass beacon is here.
     pub beacon: &'static str,
+    /// Credits a rover's hull may cost here (`stock`).
+    pub budget: u32,
 }
 
 pub const ALL: [Challenge; 7] = [
@@ -54,6 +56,7 @@ The compass bearing always points at the next one.",
         ring: None,
         opponent: None,
         beacon: "the next checkpoint",
+        budget: 350,
     },
     Challenge {
         id: "cold-stores",
@@ -73,6 +76,7 @@ and never let go.",
         ring: None,
         opponent: None,
         beacon: "the hatch",
+        budget: 350,
     },
     Challenge {
         id: "puck",
@@ -92,6 +96,7 @@ and whiskers and rangers see the edge.",
         ring: Some(5.0),
         opponent: Some(crate::design::TUMBLER),
         beacon: "Tumbler",
+        budget: 400,
     },
     Challenge {
         id: "boiler-room",
@@ -112,6 +117,7 @@ pipes; the compass points at it too.",
         ring: None,
         opponent: Some(crate::design::SPROCKET),
         beacon: "Sprocket",
+        budget: 450,
     },
     Challenge {
         id: "long-window",
@@ -130,6 +136,7 @@ Hana says it is the fastest lap on Europa if you dare.",
         ring: None,
         opponent: None,
         beacon: "the next checkpoint",
+        budget: 350,
     },
     Challenge {
         id: "laundry",
@@ -148,6 +155,7 @@ Somebody once beat it by going round the machines.",
         ring: None,
         opponent: Some(crate::design::KETTLE),
         beacon: "Kettle",
+        budget: 500,
     },
     Challenge {
         id: "dome",
@@ -167,6 +175,7 @@ to watch.",
         ring: None,
         opponent: Some(crate::design::NIGHTJAR),
         beacon: "Nightjar",
+        budget: 550,
     },
 ];
 

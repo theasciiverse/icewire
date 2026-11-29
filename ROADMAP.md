@@ -142,8 +142,8 @@ build changing how the rover drives.
       (2x, the whole arena); rovers at any angle with paint in quadrant
       blocks, Braille outlines over it (treads as dark panels), headlights
       and tail lights so the front shows, and their key pieces as glyphs.
-- [x] **The hull editor.** The detailed plate beside the bench when the
-      terminal is wide enough, else a second tab; pick, place, move and
+- [x] **The hull editor.** The detailed plate in a second tab (beside
+      the bench on wide terminals until 0.7.0); pick, place, move and
       mirror pieces, paint, swap a part's piece for another of the same
       kind; a part that needs a body is placed on the hull before the rover
       runs, and where it sits is its mount.
@@ -166,6 +166,38 @@ cupola to swap to; drawing on the plate by hand (g) and paint schemes
 Hauler, each its own size, weight and track spacing (c in the hull);
 the hull lit beside the live wiring during a run; and a beat in Watch
 and learn that shows the rover's body.
+
+## 0.7.0: the stores (built 2026-11-29)
+
+After David's first look: the hull editor was too small beside the
+bench, and building wanted a proper stock of parts with prices.
+
+- [x] **Two tabs at every size.** Wiring (or Lua, or Bot) and Hull, in
+      the header, b or a click to switch, also during a run with the
+      arena hidden.
+- [x] **The plate twice as big.** Each plate cell drawn as a 2x2 block
+      when it fits (about 130x52): lines run on into the next cell,
+      blocks and Braille scale exactly, wheels and dots become rings.
+      z switches, scrolling to the cursor when it does not fit.
+- [x] **The stores.** Every piece on its shelf (chassis, tracks,
+      weapons, sensors, armour and weight, decoration) with price and
+      weight, the one picked drawn large with what it does and what the
+      rover would cost with it. Enter fits a chassis, places a waiting
+      part's body, swaps in a body for the ones you have, or puts armour
+      and decoration in hand.
+- [x] **Costs and budgets.** Every piece has a price in credits, every
+      challenge a budget (350 to 550), shown in the header; a rover over
+      budget does not run. Every built-in rover fits the challenges it
+      is meant for.
+- [x] **Crates from Earth.** The station starts with the Mule and a body
+      for every part; a crate comes on the supply run after each of the
+      first five league nights won, with its note on the result card:
+      wheels, lens, grille, fin and ballast; the Skiff, skis, mast,
+      spotlight and aerial; the cupola, armour and beacon; the Hauler and
+      the spoiler; a pennant.
+- [x] **Armour and ballast.** Armour plate takes a quarter off every hit on
+      the side it covers (each more plate a quarter of what is left);
+      ballast is dead weight. Both weigh, so both slow the rover.
 
 ## 1.0.0
 

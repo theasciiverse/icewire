@@ -53,6 +53,8 @@ pub struct RunResult {
     pub text: String,
     /// This win is a league night won: Enter goes on with the story.
     pub story: bool,
+    /// The crate from Earth this win brought in.
+    pub crate_in: Option<usize>,
 }
 
 pub const TITLE_MENU: [&str; 8] = ["The league", "Watch and learn", "Free play", "Wire a rover", "Garage", "Parts library", "How to play", "Quit"];
@@ -325,6 +327,7 @@ impl App {
                     Goal::Battle => "More charge left at the bell".to_string(),
                 };
                 let story = self.chapter.is_some_and(|c| campaign::CHAPTERS[c].challenge == ch.id);
+                let mut crate_in = None;
                 if let Some(c) = self.chapter
                     && story
                     && c == self.won
@@ -334,12 +337,15 @@ impl App {
                         campaign::save(self.won);
                     }
                     log::info!("league night {} won", c + 1);
+                    if self.won < crate::stock::CRATES.len() {
+                        crate_in = Some(self.won);
+                    }
                 }
-                RunResult { won: true, secs, stars, best, text: format!("{what} in {secs:.2} s"), story }
+                RunResult { won: true, secs, stars, best, text: format!("{what} in {secs:.2} s"), story, crate_in }
             }
-            Outcome::Lost(why) => RunResult { won: false, secs, stars: 0, best: false, text: format!("Not this time: {why}"), story: false },
-            Outcome::Draw if ch.goal == Goal::Battle => RunResult { won: false, secs, stars: 0, best: false, text: "A draw: nobody comes out ahead".into(), story: false },
-            Outcome::Draw => RunResult { won: false, secs, stars: 0, best: false, text: "Time! Both rovers still on the ice".into(), story: false },
+            Outcome::Lost(why) => RunResult { won: false, secs, stars: 0, best: false, text: format!("Not this time: {why}"), story: false, crate_in: None },
+            Outcome::Draw if ch.goal == Goal::Battle => RunResult { won: false, secs, stars: 0, best: false, text: "A draw: nobody comes out ahead".into(), story: false, crate_in: None },
+            Outcome::Draw => RunResult { won: false, secs, stars: 0, best: false, text: "Time! Both rovers still on the ice".into(), story: false, crate_in: None },
             Outcome::Running => return,
         };
         log::info!("run over: {} ({:.2} s, {} stars)", r.text, r.secs, r.stars);
@@ -348,10 +354,21 @@ impl App {
         self.lesson_saw_result();
     }
 
+    /// What the rover's hull costs, credits.
+    pub fn cost(&self) -> u32 {
+        crate::stock::hull_cost(&self.design.look())
+    }
+
     pub fn run(&mut self) {
         if let Some(id) = self.design.unplaced().first() {
             let what = self.design.part(*id).map(|p| p.kind.name().to_lowercase()).unwrap_or_default();
             self.say(format!("The {what} (part {id}) has no body on the hull yet: b, then a, to place it"));
+            return;
+        }
+        let ch = &challenge::ALL[self.ch];
+        let cost = self.cost();
+        if cost > ch.budget {
+            self.say(format!("Over budget: the hull costs {cost} cr and {} allows {} (b for the hull)", ch.name, ch.budget));
             return;
         }
         self.hull.carry = None;
@@ -1120,6 +1137,8 @@ impl App {
                 self.say(format!("Speed x{}", SPEEDS[self.speed]));
             }
             KeyCode::Char('z') if self.arena_view => self.zoom_out(),
+            // the live wiring or the live hull
+            KeyCode::Char('b') if !self.arena_view => self.hull.focus = !self.hull.focus,
             KeyCode::Tab => {
                 self.arena_view = !self.arena_view;
                 log::info!("arena view {}", self.arena_view);
@@ -1337,7 +1356,19 @@ impl App {
         if self.lesson.is_some() {
             return;
         }
-        if self.design.lua.is_some() && self.screen == Screen::Bench && self.popup.is_none() && !(self.running() && self.arena_view) {
+        // the Wiring and Hull tabs
+        if let MouseEventKind::Down(MouseButton::Left) = m.kind
+            && self.screen == Screen::Bench
+            && self.popup.is_none()
+            && !(self.running() && self.arena_view)
+            && let Some(t) = self.hull.tabs.iter().position(|r| r.width > 0 && m.column >= r.x && m.column < r.x + r.width && m.row == r.y)
+        {
+            if (t == 1) != self.hull.focus {
+                if self.running() { self.hull.focus = !self.hull.focus } else { self.toggle_hull() }
+            }
+            return;
+        }
+        if self.design.lua.is_some() && !self.hull.focus && self.screen == Screen::Bench && self.popup.is_none() && !(self.running() && self.arena_view) {
             match m.kind {
                 MouseEventKind::ScrollUp => self.lua_scroll = self.lua_scroll.saturating_sub(3),
                 MouseEventKind::ScrollDown => self.lua_scroll = self.lua_scroll.saturating_add(3),
@@ -1538,6 +1569,7 @@ mod tests {
         }
         let r = app.result.clone().expect("the run ended");
         assert!(r.won && r.story);
+        assert_eq!(r.crate_in, Some(1), "the first crate comes after the first night");
         assert_eq!(app.won, 1);
         key(&mut app, KeyCode::Enter);
         assert_eq!((app.screen, app.story_after), (Screen::Story, true));

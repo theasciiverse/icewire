@@ -17,6 +17,7 @@ mod parts;
 mod replay;
 mod route;
 mod sim;
+mod stock;
 mod store;
 mod lesson;
 mod tournament;

@@ -77,6 +77,7 @@ pub enum Ink {
     Aerial,
     Trim,
     Beacon,
+    Armour,
 }
 
 /// Which way a piece points, for pieces drawn differently on each side.
@@ -168,6 +169,7 @@ impl Ink {
             Ink::Aerial => (190, 215, 230),
             Ink::Trim => (150, 165, 180),
             Ink::Beacon => (255, 175, 40),
+            Ink::Armour => (140, 150, 120),
         }
     }
 }
@@ -657,6 +659,26 @@ pub static LIBRARY: &[Piece] = &[
         stamps: &[&["╷", "│", "│", "┴"]],
         base: false,
         arena: Arena::Line,
+    },
+    Piece {
+        key: "armour",
+        name: "Armour plate",
+        body_of: &[],
+        ink: Ink::Armour,
+        accent: None,
+        stamps: &[&["▓▓▓▓▓▓▓"], &["▓▓", "▓▓", "▓▓", "▓▓"], &["▓▓▓▓▓▓▓"], &["▓▓", "▓▓", "▓▓", "▓▓"]],
+        base: false,
+        arena: Arena::Fill,
+    },
+    Piece {
+        key: "ballast",
+        name: "Ballast block",
+        body_of: &[],
+        ink: Ink::Armour,
+        accent: None,
+        stamps: &[&["▣▣▣", "▣▣▣"]],
+        base: false,
+        arena: Arena::Nothing,
     },
 ];
 
@@ -1566,6 +1588,163 @@ fn auto_colours(name: &str) -> (Colour, Option<Colour>) {
     (main, ((h >> 8) % 3 != 0 && stripe != main).then_some(stripe))
 }
 
+/// A box glyph's arms: up, right, down, left; 0 none, 1 light, 2 heavy,
+/// 3 double.
+fn arms(c: char) -> Option<[u8; 4]> {
+    const D: u8 = 3;
+    const H: u8 = 2;
+    Some(match c {
+        '─' => [0, 1, 0, 1],
+        '│' => [1, 0, 1, 0],
+        '┌' | '╭' => [0, 1, 1, 0],
+        '┐' | '╮' => [0, 0, 1, 1],
+        '└' | '╰' => [1, 1, 0, 0],
+        '┘' | '╯' => [1, 0, 0, 1],
+        '├' => [1, 1, 1, 0],
+        '┤' => [1, 0, 1, 1],
+        '┬' => [0, 1, 1, 1],
+        '┴' => [1, 1, 0, 1],
+        '┼' => [1, 1, 1, 1],
+        '╴' => [0, 0, 0, 1],
+        '╵' => [1, 0, 0, 0],
+        '╶' => [0, 1, 0, 0],
+        '╷' => [0, 0, 1, 0],
+        '━' => [0, H, 0, H],
+        '┃' => [H, 0, H, 0],
+        '┏' => [0, H, H, 0],
+        '┓' => [0, 0, H, H],
+        '┗' => [H, H, 0, 0],
+        '┛' => [H, 0, 0, H],
+        '┣' => [H, H, H, 0],
+        '┫' => [H, 0, H, H],
+        '┳' => [0, H, H, H],
+        '┻' => [H, H, 0, H],
+        '╋' => [H, H, H, H],
+        '═' => [0, D, 0, D],
+        '║' => [D, 0, D, 0],
+        '╔' => [0, D, D, 0],
+        '╗' => [0, 0, D, D],
+        '╚' => [D, D, 0, 0],
+        '╝' => [D, 0, 0, D],
+        '╠' => [D, D, D, 0],
+        '╣' => [D, 0, D, D],
+        '╦' => [0, D, D, D],
+        '╩' => [D, D, 0, D],
+        '╬' => [D, D, D, D],
+        '╓' => [0, 1, D, 0],
+        '╖' => [0, 0, D, 1],
+        '╙' => [D, 1, 0, 0],
+        '╜' => [D, 0, 0, 1],
+        '╟' => [D, 1, D, 0],
+        '╢' => [D, 0, D, 1],
+        '╨' => [D, 1, 0, 1],
+        '╥' => [0, 1, D, 1],
+        '╫' => [D, 1, D, 1],
+        '╒' => [0, D, 1, 0],
+        '╕' => [0, 0, 1, D],
+        '╘' => [1, D, 0, 0],
+        '╛' => [1, 0, 0, D],
+        '╞' => [1, D, 1, 0],
+        '╡' => [1, 0, 1, D],
+        '╤' => [0, D, 1, D],
+        '╧' => [1, D, 0, D],
+        '╪' => [1, D, 1, D],
+        _ => return None,
+    })
+}
+
+/// Which quarters of a cell a block glyph fills: top left, top right,
+/// bottom left, bottom right.
+fn quarters(c: char) -> Option<[bool; 4]> {
+    Some(match c {
+        '▘' => [true, false, false, false],
+        '▝' => [false, true, false, false],
+        '▖' => [false, false, true, false],
+        '▗' => [false, false, false, true],
+        '▀' => [true, true, false, false],
+        '▄' => [false, false, true, true],
+        '▌' => [true, false, true, false],
+        '▐' => [false, true, false, true],
+        '▚' => [true, false, false, true],
+        '▞' => [false, true, true, false],
+        '▙' => [true, false, true, true],
+        '▛' => [true, true, true, false],
+        '▜' => [true, true, false, true],
+        '▟' => [false, true, true, true],
+        '█' => [true, true, true, true],
+        _ => return None,
+    })
+}
+
+/// One plate cell drawn twice as big, as the four glyphs of a 2x2 block:
+/// top left, top right, bottom left, bottom right. Lines run on into
+/// the next cell, blocks and Braille scale exactly, round things become
+/// rings and dots, and anything else sits in the top left.
+pub fn magnify(c: char) -> [char; 4] {
+    if let Some([_, r, d, _]) = arms(c) {
+        let h = [' ', '─', '━', '═'][r as usize];
+        let v = [' ', '│', '┃', '║'][d as usize];
+        return [c, h, v, ' '];
+    }
+    // a tread's texture stays fine rather than growing into a chequer
+    if matches!(c, '▚' | '▞') {
+        return [c; 4];
+    }
+    if let Some(q) = quarters(c) {
+        return q.map(|on| if on { '█' } else { ' ' });
+    }
+    if ('\u{2800}'..='\u{28FF}').contains(&c) {
+        // a dot at (col, row) of the 2x4 grid; each becomes 2x2 dots
+        let bits = c as u32 - 0x2800;
+        let dot = |col: u32, row: u32| -> bool {
+            let bit = match (col, row) {
+                (0, 3) => 6,
+                (1, 3) => 7,
+                (0, r) => r,
+                (_, r) => r + 3,
+            };
+            bits & (1 << bit) != 0
+        };
+        let cell = |i: u32, j: u32| -> char {
+            let mut out = 0u32;
+            for lr in 0..4 {
+                if dot(i, 2 * j + lr / 2) {
+                    for lc in 0..2 {
+                        let bit = match (lc, lr) {
+                            (0, 3) => 6,
+                            (1, 3) => 7,
+                            (0, r) => r,
+                            (_, r) => r + 3,
+                        };
+                        out |= 1 << bit;
+                    }
+                }
+            }
+            char::from_u32(0x2800 + out).unwrap_or(' ')
+        };
+        return [cell(0, 0), cell(1, 0), cell(0, 1), cell(1, 1)];
+    }
+    match c {
+        '▓' | '▒' | '░' | '≡' | '▣' => [c; 4],
+        '╳' => ['╲', '╱', '╱', '╲'],
+        '╲' => ['╲', ' ', ' ', '╲'],
+        '╱' => [' ', '╱', '╱', ' '],
+        '●' | '•' => ['▗', '▖', '▝', '▘'],
+        '◉' | '◎' | 'o' | 'O' | '○' => ['╭', '╮', '╰', '╯'],
+        '◘' => ['▛', '▜', '▙', '▟'],
+        '(' => [' ', '╭', ' ', '╰'],
+        ')' => ['╮', ' ', '╯', ' '],
+        '◢' => [' ', '◢', '◢', '█'],
+        '◣' => ['◣', ' ', '█', '◣'],
+        '◤' => ['█', '◤', '◤', ' '],
+        '◥' => ['◥', '█', ' ', '◥'],
+        '▮' => ['▐', '▌', '▐', '▌'],
+        '↑' => ['╱', '╲', '▕', '▏'],
+        '↓' => ['▕', '▏', '╲', '╱'],
+        _ => [c, ' ', ' ', ' '],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1767,13 +1946,13 @@ mod tests {
 
     #[test]
     fn schemes_paint_the_whole_plate() {
-        for n in 0..SCHEMES.len() {
+        for (n, name) in SCHEMES.iter().enumerate() {
             let mut h = Hull::auto(&Design::blank("x"));
             h.scheme(n, Colour::Blue, Colour::Amber);
             let g = h.paint_grid();
             let inside: Vec<Option<Colour>> = (6..=20).flat_map(|y| (8..=30).map(move |x| (x, y))).map(|(x, y)| g[(y * PLATE_W + x) as usize]).collect();
-            assert!(inside.iter().all(|c| c.is_some()), "{}", SCHEMES[n]);
-            assert_eq!(inside.iter().any(|c| *c == Some(Colour::Amber)), n != 0, "{}", SCHEMES[n]);
+            assert!(inside.iter().all(|c| c.is_some()), "{name}");
+            assert_eq!(inside.contains(&Some(Colour::Amber)), n != 0, "{name}");
             if let Ok(dir) = std::env::var("ICEWIRE_SNAP") {
                 std::fs::write(format!("{dir}/scheme-{n}.ansi"), ansi(&h)).unwrap();
             }
@@ -1785,6 +1964,31 @@ mod tests {
         // cargo test show_the_builtins -- --nocapture
         for d in builtins() {
             println!("{}\n{}", d.name, plate_text(&Hull::auto(&d)));
+        }
+    }
+
+    #[test]
+    fn magnified_glyphs_join_up() {
+        assert_eq!(magnify('─'), ['─', '─', ' ', ' ']);
+        assert_eq!(magnify('╭'), ['╭', '─', '│', ' ']);
+        assert_eq!(magnify('║'), ['║', ' ', '║', ' ']);
+        assert_eq!(magnify('╟'), ['╟', '─', '║', ' ']);
+        assert_eq!(magnify('▀'), ['█', '█', ' ', ' ']);
+        assert_eq!(magnify('▚'), ['▚'; 4]);
+        assert_eq!(magnify('▙'), ['█', ' ', '█', '█']);
+        assert_eq!(magnify('⣿'), ['⣿'; 4]);
+        assert_eq!(magnify('⠁'), ['⠛', '⠀', '⠀', '⠀']);
+        assert_eq!(magnify('⢀'), ['⠀', '⠀', '⠀', '⣤']);
+        assert_eq!(magnify('Q'), ['Q', ' ', ' ', ' ']);
+        // every glyph in the library magnifies to something
+        for p in LIBRARY {
+            for st in p.stamps {
+                for row in *st {
+                    for c in row.chars() {
+                        assert!(magnify(c).iter().all(|g| !g.is_control()));
+                    }
+                }
+            }
         }
     }
 }

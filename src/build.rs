@@ -1,8 +1,9 @@
-//! The hull editor: the rover's body on its plate, pieces picked from the
-//! library, placed, moved, mirrored and painted. Beside the wiring bench
-//! when the terminal is wide enough, else its own tab (b flips).
+//! The hull editor: the rover's body on its plate, pieces bought from the
+//! stores (`stock`), placed, moved, mirrored and painted. A tab of its own
+//! beside the wiring (b flips).
 
 use crate::app::{App, Screen};
+use crate::stock;
 use crate::hull::{self, COLOURS, Colour, Face, Hull, INK_GLYPHS, LIBRARY, PLATE_H, PLATE_W, Placed};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
@@ -18,12 +19,17 @@ pub struct Carry {
     pub mouse: bool,
 }
 
-/// One line of the piece palette.
+/// One line of the stores.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub key: &'static str,
+    /// The part waiting for this body, for the first lines.
     pub part: Option<u32>,
     pub label: String,
+    /// The shelf it sits on ("Waiting" for bodies parts still need).
+    pub shelf: &'static str,
+    /// The crate it comes in, when that has not come yet.
+    pub locked: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -48,6 +54,12 @@ pub struct HullEdit {
     /// top left (for the mouse).
     pub area: Rect,
     pub off: (i32, i32),
+    /// Plate cells drawn as 1x1 or 2x2 screen cells, as last drawn.
+    pub scale: i32,
+    /// z: the size picked by hand (None: as big as fits).
+    pub zoom: Option<i32>,
+    /// The Wiring and Hull tabs in the header, for the mouse.
+    pub tabs: [Rect; 2],
 }
 
 /// Paint brushes: every colour, then scraping paint off.
@@ -69,23 +81,21 @@ impl App {
         self.design.hull.as_mut().expect("hull")
     }
 
-    /// What the palette offers: a body for every part still without one,
-    /// then (for Lua and bot rovers, which have no parts) every body piece,
-    /// then decoration.
+    /// The stores: a body for every part still without one, then every
+    /// piece shelf by shelf, those still on their way from Earth marked.
     pub fn palette(&self) -> Vec<Entry> {
         let mut out = Vec::new();
         for id in self.design.unplaced() {
             let Some(p) = self.design.part(id) else { continue };
             if let Some(key) = hull::piece_for(p.kind, p.mount) {
-                out.push(Entry { key, part: Some(id), label: format!("{} for the {} (part {id})", hull::piece(key).map(|q| q.name).unwrap_or(key), p.kind.name().to_lowercase()) });
+                out.push(Entry { key, part: Some(id), label: format!("{} for the {} (part {id})", hull::piece(key).map(|q| q.name).unwrap_or(key), p.kind.name().to_lowercase()), shelf: "Waiting for a body", locked: None });
             }
         }
-        let free = self.design.lua.is_some() || self.design.bot.is_some();
-        for pc in LIBRARY {
-            if pc.base || (!pc.body_of.is_empty() && !free) {
-                continue;
+        for shelf in stock::SHELVES {
+            for pc in LIBRARY.iter().filter(|pc| stock::shelf(pc) == shelf) {
+                let locked = stock::stock(pc.key).map(|s| s.crate_no).filter(|n| *n > self.won);
+                out.push(Entry { key: pc.key, part: None, label: pc.name.to_string(), shelf, locked });
             }
-            out.push(Entry { key: pc.key, part: None, label: pc.name.to_string() });
         }
         out
     }
@@ -100,7 +110,7 @@ impl App {
                 self.hull.cx = 19;
                 self.hull.cy = 13;
             }
-            self.say("The hull: a picks a piece, Enter picks up and puts down, p paints, b back to the wiring");
+            self.say("The hull: a opens the stores, Enter picks up and puts down, p paints, z size, b back to the wiring");
         }
         log::info!("hull focus {}", self.hull.focus);
     }
@@ -207,7 +217,8 @@ impl App {
                         self.say(format!("Brush: {}", brush_name(c)));
                     }
                 }
-                KeyCode::Char('u') | KeyCode::Char('z') => self.undo(),
+                KeyCode::Char('u') => self.undo(),
+                KeyCode::Char('z') => self.zoom_hull(),
                 KeyCode::Esc | KeyCode::Char('p') => {
                     self.hull.paint = None;
                     self.hull.brush_down = false;
@@ -254,7 +265,8 @@ impl App {
                 self.say("Painting: Space brush up and down, Enter one cell, f fill, [ ] colour, i pick a colour, p done");
             }
             KeyCode::Tab | KeyCode::BackTab => self.jump_piece(k.code == KeyCode::BackTab),
-            KeyCode::Char('u') | KeyCode::Char('z') => self.undo(),
+            KeyCode::Char('u') => self.undo(),
+            KeyCode::Char('z') => self.zoom_hull(),
             KeyCode::Char('r') | KeyCode::F(5) => self.run(),
             KeyCode::Char('b') | KeyCode::Esc => self.toggle_hull(),
             KeyCode::Char('?') | KeyCode::F(1) => self.go(Screen::Help),
@@ -318,28 +330,133 @@ impl App {
         match k.code {
             KeyCode::Up | KeyCode::Char('k') => self.hull.palette = Some((sel + n - 1) % n),
             KeyCode::Down | KeyCode::Char('j') => self.hull.palette = Some((sel + 1) % n),
+            KeyCode::PageUp => self.hull.palette = Some(sel.saturating_sub(8)),
+            KeyCode::PageDown => self.hull.palette = Some((sel + 8).min(n - 1)),
+            KeyCode::Home => self.hull.palette = Some(0),
+            KeyCode::End => self.hull.palette = Some(n - 1),
+            // the next shelf, and the one before
+            KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') => {
+                let here = list.get(sel).map(|e| e.shelf);
+                let next = list.iter().enumerate().skip(sel).find(|(_, e)| Some(e.shelf) != here).map(|(i, _)| i).unwrap_or(0);
+                self.hull.palette = Some(next);
+            }
+            KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h') => {
+                let here = list.get(sel).map(|e| e.shelf);
+                let start = list.iter().position(|e| Some(e.shelf) == here).unwrap_or(0);
+                let prev = if start == 0 { list.last().map(|e| e.shelf) } else { list.get(start - 1).map(|e| e.shelf) };
+                self.hull.palette = Some(list.iter().position(|e| Some(e.shelf) == prev).unwrap_or(0));
+            }
             KeyCode::Esc | KeyCode::Char('a') => self.hull.palette = None,
             KeyCode::Enter | KeyCode::Char(' ') => {
-                self.hull.palette = None;
                 let Some(e) = list.get(sel).cloned() else { return };
-                let (face, mount) = match e.part.and_then(|id| self.design.part(id)) {
-                    Some(p) if !p.kind.mounts().is_empty() => (Face::of(p.mount), Some((p.kind, p.mount))),
-                    _ => (Face::N, None),
-                };
-                // a body goes where it is suggested; decoration under the cursor
-                let piece = match (mount, e.part) {
-                    (Some((kind, m)), id) => self.design.look().suggest(kind, m, id),
-                    (None, Some(id)) => self.design.part(id).and_then(|p| self.design.look().suggest(p.kind, p.mount, Some(id))),
-                    _ => None,
-                }
-                .unwrap_or(Placed { key: e.key, x: self.hull.cx, y: self.hull.cy, face, mirror: false, part: e.part });
-                self.hull.cx = piece.x;
-                self.hull.cy = piece.y;
-                self.hull.carry = Some(Carry { piece, was: None, grab: (0, 0), mouse: false });
-                self.say(format!("{}: move it, Enter puts it down, m mirrors, Esc drops it", e.label));
+                self.take(e);
             }
             _ => {}
         }
+    }
+
+    /// Enter in the stores: a chassis is fitted, a body goes to the part
+    /// that needs it (or replaces the bodies of that kind), anything else
+    /// comes into hand.
+    fn take(&mut self, e: Entry) {
+        if let Some(n) = e.locked {
+            self.say(format!("The {} comes in a crate from Earth after night {n} of the league", e.label.to_lowercase()));
+            return;
+        }
+        let pc = hull::piece(e.key).expect("stores hold library pieces");
+        if pc.base {
+            let Some(c) = hull::CHASSIS_KINDS.iter().find(|c| c.base == pc.key) else { return };
+            self.hull.palette = None;
+            if self.design.look().chassis().name == c.name {
+                self.say(format!("It is a {} already", c.name));
+                return;
+            }
+            self.fit_chassis(c);
+            return;
+        }
+        let free = self.design.lua.is_some() || self.design.bot.is_some();
+        let mut part = e.part;
+        if part.is_none() && !pc.body_of.is_empty() && !free {
+            // a part of this kind still waiting takes it
+            part = self.design.unplaced().into_iter().find(|id| self.design.part(*id).is_some_and(|p| pc.body_of.contains(&p.kind) && hull::piece_for(p.kind, p.mount).is_some_and(|k| k.starts_with("bumper") == pc.key.starts_with("bumper"))));
+            if part.is_none() {
+                self.hull.palette = None;
+                return self.refit_bodies(pc);
+            }
+        }
+        self.hull.palette = None;
+        let (face, mount) = match part.and_then(|id| self.design.part(id)) {
+            Some(p) if !p.kind.mounts().is_empty() => (Face::of(p.mount), Some((p.kind, p.mount))),
+            _ => (Face::N, None),
+        };
+        // a body goes where it is suggested; anything else under the cursor
+        let piece = match (mount, part) {
+            (Some((kind, m)), id) => self.design.look().suggest(kind, m, id).map(|p| Placed { key: e.key, ..p }),
+            (None, Some(id)) => self.design.part(id).and_then(|p| self.design.look().suggest(p.kind, p.mount, Some(id))).map(|p| Placed { key: e.key, ..p }),
+            _ => None,
+        }
+        .unwrap_or(Placed { key: e.key, x: self.hull.cx, y: self.hull.cy, face, mirror: false, part });
+        self.hull.cx = piece.x;
+        self.hull.cy = piece.y;
+        self.hull.carry = Some(Carry { piece, was: None, grab: (0, 0), mouse: false });
+        self.say(format!("{} ({} cr): move it, Enter puts it down, m mirrors, Esc drops it", pc.name, stock::cost(e.key)));
+    }
+
+    /// A body bought for parts that have one already: every body of that
+    /// kind is swapped for it, where it fits (wheels for both treads).
+    fn refit_bodies(&mut self, pc: &'static hull::Piece) {
+        let look = self.design.look();
+        let mine: Vec<usize> = look
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.part.and_then(|id| self.design.part(id)).is_some_and(|q| pc.body_of.contains(&q.kind)))
+            .filter(|(_, p)| p.key.starts_with("bumper") == pc.key.starts_with("bumper"))
+            .map(|(i, _)| i)
+            .collect();
+        if mine.is_empty() {
+            let kind = pc.body_of[0].name().to_lowercase();
+            self.say(if pc.key == "bumper-ring" {
+                "The bumper ring is a bumper's body when it feels all round: add a bumper on the bench and set its mount to all".to_string()
+            } else {
+                format!("A body needs its part: add a {kind} on the bench first")
+            });
+            return;
+        }
+        if mine.iter().all(|&i| look.pieces[i].key == pc.key) {
+            self.say(format!("It has the {} already", pc.name.to_lowercase()));
+            return;
+        }
+        self.checkpoint();
+        let (mut done, mut stuck) = (0, 0);
+        for i in mine {
+            let h = self.hull_mut();
+            let old = h.pieces[i].clone();
+            if old.key == pc.key {
+                continue;
+            }
+            let new = Placed { key: pc.key, ..old.clone() };
+            h.pieces.remove(i);
+            let fits = h.fits(&new, None);
+            h.pieces.insert(i, if fits { new } else { old });
+            if fits { done += 1 } else { stuck += 1 }
+        }
+        self.changed();
+        if done == 0 {
+            self.undo();
+            self.say(format!("The {} does not fit where the old body is", pc.name.to_lowercase()));
+        } else if stuck > 0 {
+            self.say(format!("Fitted {done} {}; {stuck} did not fit where the old one was", pc.name.to_lowercase()));
+        } else {
+            self.say(format!("Fitted: {} ({} cr each)", pc.name, stock::cost(pc.key)));
+        }
+    }
+
+    /// z: the plate twice as big (scrolling if it must), or as it is.
+    fn zoom_hull(&mut self) {
+        let big = self.hull.scale < 2;
+        self.hull.zoom = Some(if big { 2 } else { 1 });
+        self.say(if big { "The plate twice as big (z again for the whole plate at once)" } else { "The plate as it is (z for twice as big)" });
     }
 
     /// The piece under the hull cursor (not the base plate).
@@ -431,12 +548,21 @@ impl App {
         }
     }
 
-    /// c: the next chassis (Mule, Skiff, Hauler), everything carried over
-    /// that still fits.
+    /// c: the next chassis in the stores (Mule, Skiff, Hauler), everything
+    /// carried over that still fits.
     fn next_chassis(&mut self) {
         let cur = self.design.look().chassis().name;
-        let i = hull::CHASSIS_KINDS.iter().position(|c| c.name == cur).unwrap_or(0);
-        let next = &hull::CHASSIS_KINDS[(i + 1) % hull::CHASSIS_KINDS.len()];
+        let kinds: Vec<&'static hull::Chassis> = hull::CHASSIS_KINDS.iter().filter(|c| c.name == cur || stock::arrived(c.base, self.won)).collect();
+        if kinds.len() < 2 {
+            self.say("The Mule is the only chassis on the station so far: the others come in crates from Earth");
+            return;
+        }
+        let i = kinds.iter().position(|c| c.name == cur).unwrap_or(0);
+        let next = kinds[(i + 1) % kinds.len()];
+        self.fit_chassis(next);
+    }
+
+    fn fit_chassis(&mut self, next: &'static hull::Chassis) {
         self.checkpoint();
         let d = self.design.clone();
         self.hull_mut().set_chassis(next, &d);
@@ -455,9 +581,9 @@ impl App {
             self.say("Only a part's body has others to swap with");
             return;
         };
-        let options: Vec<&'static str> = LIBRARY.iter().filter(|pc| pc.body_of.contains(&kind) && !pc.key.starts_with("bumper")).map(|pc| pc.key).collect();
+        let options: Vec<&'static str> = LIBRARY.iter().filter(|pc| pc.body_of.contains(&kind) && !pc.key.starts_with("bumper") && (pc.key == p.key || stock::arrived(pc.key, self.won))).map(|pc| pc.key).collect();
         if options.len() < 2 {
-            self.say(format!("The {} has just the one body so far", kind.name().to_lowercase()));
+            self.say(format!("The {} has just the one body in the stores so far", kind.name().to_lowercase()));
             return;
         }
         let at = options.iter().position(|k| *k == p.key).unwrap_or(0);
@@ -547,7 +673,8 @@ impl App {
     pub fn hull_mouse(&mut self, m: MouseEvent) {
         let a = self.hull.area;
         let inside = m.column >= a.x && m.column < a.x + a.width && m.row >= a.y && m.row < a.y + a.height;
-        let (x, y) = (m.column as i32 - a.x as i32 + self.hull.off.0, m.row as i32 - a.y as i32 + self.hull.off.1);
+        let sc = self.hull.scale.max(1);
+        let (x, y) = ((m.column as i32 - a.x as i32) / sc + self.hull.off.0, (m.row as i32 - a.y as i32) / sc + self.hull.off.1);
         if !inside || !(0..PLATE_W).contains(&x) || !(0..PLATE_H).contains(&y) {
             return;
         }
@@ -604,6 +731,8 @@ mod tests {
 
     fn bench(src: &str) -> App {
         let mut app = App::new(false);
+        // every crate in: the stores have it all
+        app.won = crate::stock::CRATES.len();
         app.design = Design::from_text(src).unwrap();
         app.relayout();
         app.screen = Screen::Bench;
@@ -739,6 +868,8 @@ mod swap_tests {
     #[test]
     fn v_swaps_a_body_for_another_of_its_kind() {
         let mut app = App::new(false);
+        // every crate in: the stores have it all
+        app.won = crate::stock::CRATES.len();
         app.design = Design::from_text(design::SPROCKET).unwrap();
         app.relayout();
         app.screen = Screen::Bench;
@@ -767,6 +898,8 @@ mod ink_tests {
     #[test]
     fn write_a_name_on_the_hull() {
         let mut app = App::new(false);
+        // every crate in: the stores have it all
+        app.won = crate::stock::CRATES.len();
         app.design = Design::from_text(design::STARTER).unwrap();
         app.relayout();
         app.screen = Screen::Bench;
@@ -801,6 +934,8 @@ mod chassis_tests {
     #[test]
     fn c_cycles_the_chassis_and_the_build_follows() {
         let mut app = App::new(false);
+        // every crate in: the stores have it all
+        app.won = crate::stock::CRATES.len();
         app.design = Design::from_text(design::NIGHTJAR).unwrap();
         app.relayout();
         app.screen = Screen::Bench;
@@ -891,5 +1026,93 @@ mod fuzz_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod stores_tests {
+    use crate::app::{App, Screen};
+    use crate::design::{self, Design};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+    fn key(app: &mut App, c: KeyCode) {
+        app.key(KeyEvent::new_with_kind(c, KeyModifiers::NONE, KeyEventKind::Press));
+    }
+
+    fn hull(src: &str, won: usize) -> App {
+        let mut app = App::new(false);
+        app.won = won;
+        app.design = Design::from_text(src).unwrap();
+        app.relayout();
+        app.screen = Screen::Bench;
+        key(&mut app, KeyCode::Char('b'));
+        app
+    }
+
+    fn take(app: &mut App, piece: &str) {
+        key(app, KeyCode::Char('a'));
+        let i = app.palette().iter().position(|e| e.key == piece && e.part.is_none()).unwrap();
+        app.hull.palette = Some(i);
+        key(app, KeyCode::Enter);
+    }
+
+    #[test]
+    fn crates_fill_the_stores() {
+        let mut app = hull(design::STARTER, 0);
+        let fin = app.palette().into_iter().find(|e| e.key == "fin").unwrap();
+        assert_eq!(fin.locked, Some(1));
+        take(&mut app, "fin");
+        assert!(app.hull.carry.is_none(), "not in yet");
+        assert!(app.msg.as_ref().unwrap().0.contains("after night 1"), "{:?}", app.msg);
+        // only the Mule on the first night
+        key(&mut app, KeyCode::Char('c'));
+        assert_eq!(app.design.look().chassis().name, "Mule");
+        let mut app = hull(design::STARTER, 2);
+        take(&mut app, "fin");
+        assert!(app.hull.carry.is_some());
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Char('c'));
+        assert_eq!(app.design.look().chassis().name, "Skiff");
+        key(&mut app, KeyCode::Char('c'));
+        assert_eq!(app.design.look().chassis().name, "Mule", "the Hauler is not in yet");
+    }
+
+    #[test]
+    fn buying_bodies_and_a_chassis() {
+        let mut app = hull(design::STARTER, 5);
+        take(&mut app, "wheels");
+        let look = app.design.look();
+        assert_eq!(look.pieces.iter().filter(|p| p.key == "wheels").count(), 2, "{:?}", app.msg);
+        assert_eq!(look.pieces.iter().filter(|p| p.key == "tread").count(), 0);
+        assert_eq!(app.cost(), 265 - 20);
+        take(&mut app, "hull-hauler");
+        assert_eq!(app.design.look().chassis().name, "Hauler");
+        // a body with no part to go to
+        let before = app.design.clone();
+        take(&mut app, "lobber");
+        assert_eq!(app.design, before);
+        assert!(app.msg.as_ref().unwrap().0.contains("on the bench first"), "{:?}", app.msg);
+    }
+
+    #[test]
+    fn over_budget_does_not_run() {
+        let mut app = hull(design::STARTER, 5);
+        app.ch = crate::challenge::by_id("ring-hall").unwrap();
+        // armour all over until it is over budget
+        let mut n = 0;
+        while app.cost() <= crate::challenge::ALL[app.ch].budget && n < 10 {
+            take(&mut app, "armour");
+            app.hull.cx = 2 + 9 * (n % 4);
+            app.hull.cy = 22 + n / 4;
+            key(&mut app, KeyCode::Enter);
+            if app.hull.carry.is_some() {
+                key(&mut app, KeyCode::Esc);
+            }
+            n += 1;
+        }
+        assert!(app.cost() > crate::challenge::ALL[app.ch].budget, "cost {}", app.cost());
+        key(&mut app, KeyCode::Char('r'));
+        assert!(!app.running());
+        assert!(app.msg.as_ref().unwrap().0.contains("Over budget"), "{:?}", app.msg);
     }
 }

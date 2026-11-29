@@ -117,26 +117,35 @@ Every rover has a body, built from pieces and seen from above: treads
 with road wheels, the Mule's plate, a turret with its barrel, eyes for the
 rangers, a radar dish, whiskers, bumpers, and decoration (lights, fins, a
 spoiler, a beacon, hatches, a pennant). Every sensor, track, gyro and
-weapon has a piece, and where a sensor sits is where it looks. On a
-terminal 140 wide the hull sits beside the wiring; on a smaller one `b`
-flips between them. A rover's hull is made from its parts until you change
-it; then it is yours, and a part you add asks to be placed.
+weapon has a piece, and where a sensor sits is where it looks. The hull
+has a tab of its own beside the wiring (`b` flips, or click the tabs), and
+the plate is drawn twice as big when the terminal has room for it (about
+130x52; `z` switches). A rover's hull is made from its parts until you
+change it; then it is yours, and a part you add asks to be placed.
+
+Every piece comes from the station's stores and has a price, and every
+challenge has a budget, shown in the header: a rover over budget does not
+run. The stores start with the Mule and the basics, and a crate from
+Earth comes in after each league night won (wheels, the Skiff, skis,
+armour, the Hauler, more decoration). Armour plate takes a quarter off every
+hit on the side it covers; ballast is dead weight, for not being shoved.
 
 | Key | In the hull |
 |---|---|
 | arrows, hjkl | move the cursor |
-| a | add a piece: bodies for parts still without one first, then decoration |
+| a | the stores: every piece with its price and weight, shelf by shelf (Tab the next shelf); Enter takes it: a body for a waiting part, a chassis, a body swapped in for the ones you have, or armour and decoration into hand |
 | Enter | pick up a piece, and put it down |
 | m, M | mirror it; a mirrored copy on the other side |
 | v | swap a part's body for another of the same kind |
 | c | the chassis: Mule, Skiff (narrow, light, quick to turn, small to hit, short of room, slowed most by heavy kit) or Hauler (wide, heavy, hard to shove, carries heavy kit best, easy to hit) |
 | x | take a piece off |
+| z | the plate twice as big, or all at once |
 | p | paint: Space brush, Enter dab, f fill, s a scheme (stripes, band, chequer, camouflage), [ ] colour, i pick a colour |
 | g | draw by hand: type a name, a number or art on the plate; Tab and Enter for glyphs hard to type |
-| b | back to the wiring |
+| b | the Wiring tab |
 
 The build drives the rover. Treads, wheels and skis, the turret, the
-mortar, radar dishes and bumpers have weight: a heavy rover is slow off
+mortar, radar dishes, bumpers, armour and ballast have weight: a heavy rover is slow off
 the mark and hard to shove. Wheels are quicker but slide on the ice, skis
 glide far and turn wide, weight off the middle pulls the rover to that
 side, tracks set wide turn slower, and a turret off centre kicks it round

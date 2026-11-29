@@ -64,6 +64,8 @@ pub fn mass_of(key: &str) -> f64 {
         "radar" | "mast" => 0.8,
         "bumper" => 0.8,
         "bumper-ring" => 2.0,
+        "armour" => 2.5,
+        "ballast" => 3.0,
         _ => 0.0,
     }
 }
@@ -100,13 +102,21 @@ pub struct Build {
     pub motor: f64,
     /// Which chassis.
     pub chassis: &'static str,
+    /// Armour plates on each side: nose, right, tail, left.
+    pub armour: [u8; 4],
+}
+
+/// What a hit on a side with this many plates still takes off: a quarter
+/// less for each plate.
+pub fn armoured(amount: f64, plates: u8) -> f64 {
+    if plates == 0 { amount } else { amount * 0.75f64.powi(plates as i32) }
 }
 
 /// The reference: what a rover with no hull at all drives like.
 #[cfg(test)]
 pub fn reference() -> Build {
     let tread = Fitted { track: TREADS, lever: 1.0 };
-    Build { mass: CHASSIS + 2.0 * mass_of("tread"), light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: Some(tread), right: Some(Fitted { lever: -1.0, ..tread }), gun_x: 0.0, lob_x: 0.0, radius: crate::sim::RADIUS, motor: 1.0, chassis: "Mule" }
+    Build { mass: CHASSIS + 2.0 * mass_of("tread"), light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: Some(tread), right: Some(Fitted { lever: -1.0, ..tread }), gun_x: 0.0, lob_x: 0.0, radius: crate::sim::RADIUS, motor: 1.0, chassis: "Mule", armour: [0; 4] }
 }
 
 /// A piece's middle in the rover's own metres (x right, y forward).
@@ -127,7 +137,7 @@ impl Build {
         let mut inertia = c.inertia;
         let mut moment = 0.0;
         let mut moment_y = 0.0;
-        let mut b = Build { mass: 0.0, light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: None, right: None, gun_x: 0.0, lob_x: 0.0, radius: c.radius, motor: c.motor, chassis: c.name };
+        let mut b = Build { mass: 0.0, light: 1.0, nimble: 1.0, com_x: 0.0, com_y: 0.0, left: None, right: None, gun_x: 0.0, lob_x: 0.0, radius: c.radius, motor: c.motor, chassis: c.name, armour: [0; 4] };
         // the tracks: by the part a tread is the body of, else (Lua and bot
         // rovers) by which side it is on
         let mut treads: Vec<(&hull::Placed, Track, f64)> = h.pieces.iter().filter_map(|p| track_of(p.key).map(|t| (p, t, middle(p).0))).collect();
@@ -161,6 +171,15 @@ impl Build {
             match p.key {
                 "gun" | "cupola" => b.gun_x = x,
                 "lobber" => b.lob_x = x,
+                "armour" => {
+                    let side = match hull::side_of(p) {
+                        crate::parts::Mount::Nose | crate::parts::Mount::All => 0,
+                        crate::parts::Mount::Right => 1,
+                        crate::parts::Mount::Tail => 2,
+                        crate::parts::Mount::Left => 3,
+                    };
+                    b.armour[side] = b.armour[side].saturating_add(1);
+                }
                 _ => {}
             }
         }
@@ -299,5 +318,24 @@ mod tests {
         }
         let b = Build::of(&h, &d);
         assert!(b.steer(1.0, 0.0) < 0.0, "the left track now sits on the right");
+    }
+}
+
+#[cfg(test)]
+mod armour_tests {
+    use super::*;
+    use crate::design::{self, Design};
+
+    #[test]
+    fn armour_covers_its_side() {
+        assert_eq!(armoured(15.0, 0), 15.0);
+        assert!((armoured(15.0, 1) - 11.25).abs() < 1e-12);
+        let d = Design::from_text(design::STARTER).unwrap();
+        let mut h = d.look();
+        h.pieces.push(hull::Placed { key: "armour", x: 16, y: 0, face: hull::Face::N, mirror: false, part: None });
+        h.pieces.push(hull::Placed { key: "armour", x: 36, y: 11, face: hull::Face::E, mirror: false, part: None });
+        let b = Build::of(&h, &d);
+        assert_eq!(b.armour, [1, 1, 0, 0]);
+        assert!(b.mass > Build::of(&d.look(), &d).mass + 4.9);
     }
 }

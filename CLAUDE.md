@@ -108,7 +108,10 @@ Besides wired rovers and Lua, Icewire is meant to be playable by programs:
 
 ## Status
 
-0.6.0, rovers built from pieces, built 2026-11-28 (design in `LOOKS.md`):
+0.7.0, the stores, built 2026-11-29: the hull in its own tab at every size
+and drawn twice as big, a stock of pieces with prices, a budget per
+challenge, crates from Earth as the league goes on, armour and ballast.
+Before it, 0.6.0, rovers built from pieces, built 2026-11-28 (design in `LOOKS.md`):
 a hull editor beside the bench, the arena drawn from the pieces, and the
 build driving the rover; after 0.1.0 (the bench and the arena), 0.2.0
 (the league), 0.3.0 (Lua), 0.4.0 (the open bot port) and 0.5.0 (watch and
@@ -122,7 +125,7 @@ Icewire uses no MindRover name, text, art, component names or levels, so
 it does not wait on the CogniToy rights research; that research matters
 only if we ever want the MindRover name or content itself.
 
-## Code (0.6.0)
+## Code (0.7.0)
 
 Rust 2024 + Ratatui 0.30, `log`, `env_logger`, and `mlua` with Lua 5.4
 vendored (built from source by `cc`, so no system Lua), `libc` on Unix
@@ -140,14 +143,21 @@ three chassis (Mule, Skiff, Hauler: `CHASSIS_KINDS`, a chassis is its
 base piece, with its own radius, mass and track spots; placement spots
 are worked out from the base's edges and give the Mule exactly the spots
 it always had); hand-drawn marks; paint schemes;
-`icewire --look` prints it; design in `LOOKS.md`), `build` (the hull editor: the plate beside the bench or as a tab, b
-flips; pick, place, mirror, swap, paint; a body's side is its part's
-mount; parts added to a built hull ask to be placed, and a part without
-a body stops the run), `chassis` (how the build drives: mass, inertia, centre of mass, the two
+`icewire --look` prints it; design in `LOOKS.md`), `build` (the hull editor: a tab of its own beside the wiring at every
+size since 0.7.0, b or a click flips; the plate drawn 2x2 per cell when
+it fits, `hull::magnify`, z switches; pick, place, mirror, swap, paint;
+a body's side is its part's mount; parts added to a built hull ask to be
+placed, and a part without a body stops the run; a opens the stores),
+`stock` (the stores: every piece's price, the crate from Earth that
+brings it, one after each of the first five league nights won, going by
+`App::won`, and a line on what it does; each challenge has a `budget`,
+and a rover over it does not run; `built_in_rovers_fit_their_budgets`
+checks every built-in rover fits the challenges it is meant for, so
+rerun it after changing a price, a budget or a built-in rover), `chassis` (how the build drives: mass, inertia, centre of mass, the two
 tracks' kinds and levers, gun offsets, as factors against the reference
 build, a plain Mule, where every factor is exactly 1 so such rovers drive
 bit for bit as before; chips, eyes, whiskers, logic and decoration weigh
-nothing), `challenge` (the seven challenges and their par times or, in battles,
+nothing; armour on a side takes a quarter off each hit there, `chassis::armoured`), `challenge` (the seven challenges and their par times or, in battles,
 charge to keep), `campaign` (the league's seven nights and their
 scenes, progress in `league.txt`), `store` (state
 folder; `None` in tests), `app` (screens and keys), `ui` (drawing),
@@ -170,7 +180,7 @@ gunner with a lobber beats Kettle but not Nightjar, and a tuned fighter
 gets three stars in all three (its settings differ per arena since 0.6.0
 made the turret and mortar weigh; `CH=<challenge> cargo test --release
 search_fighter -- --ignored --nocapture` lists three-star settings).
-Rerun them after any physics change; `chassis` tests check a plain Mule
+Armour is measured, not pinned: `cargo test --release armour_table -- --ignored --nocapture` (one nose plate lets the gunner with a lobber beat Nightjar, two weigh too much in the laundry). Rerun them after any physics change; `chassis` tests check a plain Mule
 is exactly the reference build. Ignored tables measure the build's
 choices with the same wiring (`cargo test --release chassis_table` and
 `tracks_table`, each `-- --ignored --nocapture`); rerun them after tuning
