@@ -22,8 +22,6 @@ MindRover: The Europa Project, CogniToy, 1999.
 - Add-on allowed control of real Lego Mindstorms robots via same interface
 - Ported to Linux by Loki Software, to Mac by MacPlay
 
-Personal connection: David played this extensively on Linux via Loki.
-
 ## Why a TUI version is compelling
 
 The core mechanic (visual wiring of robot behaviour) is actually more legible
@@ -107,19 +105,6 @@ Besides wired rovers and Lua, Icewire is meant to be playable by programs:
 - **Bot-vs-bot tournaments** run headless (`icewire --tournament`), with
   replays saved, as the natural endgame for players who outgrow the
   wiring.
-
-## Rights situation
-
-**CogniToy LLC**: original developer, owns the IP. Appears dormant;
-cognitoy.com is gone. Research whether the company still exists legally as a
-first step. If dissolved, the IP situation is complex but potentially
-resolvable, worth a thorough search for the original founders before
-anything else.
-
-(Cross-reference: this contact is also tracked in the Asciiverse outreach
-CLAUDE.md: research needed on original founders' current whereabouts and
-other projects since 2000, LinkedIn most likely path. David's Loki-era
-personal history with the game is worth mentioning in any outreach.)
 
 ## Status
 
