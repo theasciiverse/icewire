@@ -6,6 +6,7 @@ use crate::brain::{Brain, Drive};
 use crate::challenge::{self, Challenge, Goal};
 use crate::design::Design;
 use crate::bot::BotBrain;
+use crate::chassis::Ground;
 use crate::lua::LuaBrain;
 use crate::geom::{deg, dir, heading_of, rad, wrap};
 use crate::parts::{Kind, Mount, RANGER_MAX};
@@ -15,7 +16,7 @@ pub const TICKS_PER_SEC: u32 = 60;
 /// How long a bot has to answer each tick, unless a tournament says otherwise.
 pub const BOT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(100);
 pub const DT: f64 = 1.0 / TICKS_PER_SEC as f64;
-/// Rover radius in metres; a tile is a metre.
+/// Rover radius in meters; a tile is a meter.
 pub const RADIUS: f64 = 0.35;
 /// Acceleration from one track at full power, m/s^2.
 pub const THRUST: f64 = 1.6;
@@ -37,7 +38,7 @@ const PELLET_RANGE: f64 = 8.0;
 const PELLET_HIT: f64 = 5.0;
 pub const PELLET_RELOAD: u32 = TICKS_PER_SEC / 2;
 const PELLET_PUSH: f64 = 0.6;
-/// A lob flies this fast over the ground, metres a second.
+/// A lob flies this fast over the ground, meters a second.
 const LOB_SPEED: f64 = 5.0;
 pub const LOB_SPLASH: f64 = 1.0;
 const LOB_HIT: f64 = 15.0;
@@ -48,6 +49,8 @@ pub struct Arena {
     pub w: i32,
     pub h: i32,
     solid: Vec<bool>,
+    /// What each tile is underfoot.
+    pub ground: Vec<Ground>,
     /// Checkpoint number (1-based) of each tile, 0 for none.
     pub cp: Vec<u8>,
     pub exit: Vec<bool>,
@@ -66,7 +69,7 @@ impl Arena {
         let h = rows.len() as i32;
         let w = rows.iter().map(|r| r.chars().count()).max().unwrap_or(0) as i32;
         let n = (w * h) as usize;
-        let mut a = Arena { w, h, solid: vec![false; n], cp: vec![0; n], exit: vec![false; n], window: vec![false; n], cp_centres: Vec::new(), exit_centre: (0.0, 0.0), starts: [(1.5, 1.5); 2], ring: None };
+        let mut a = Arena { w, h, solid: vec![false; n], ground: vec![Ground::Ice; n], cp: vec![0; n], exit: vec![false; n], window: vec![false; n], cp_centres: Vec::new(), exit_centre: (0.0, 0.0), starts: [(1.5, 1.5); 2], ring: None };
         let mut sums: Vec<(f64, f64, f64)> = Vec::new();
         let mut exit = (0.0, 0.0, 0.0);
         for (y, row) in rows.iter().enumerate() {
@@ -79,8 +82,15 @@ impl Arena {
                         a.solid[i] = true;
                         a.window[i] = true;
                     }
-                    '1'..='9' => {
-                        let k = c as u8 - b'0';
+                    ':' => a.ground[i] = Ground::Snow,
+                    '=' => a.ground[i] = Ground::Glaze,
+                    '^' => a.ground[i] = Ground::Rough,
+                    // a checkpoint; 'a' to 'i' are 1 to 9 standing on glaze
+                    '1'..='9' | 'a'..='i' => {
+                        let k = if c.is_ascii_digit() { c as u8 - b'0' } else { c as u8 - b'a' + 1 };
+                        if c.is_ascii_lowercase() {
+                            a.ground[i] = Ground::Glaze;
+                        }
                         a.cp[i] = k;
                         if sums.len() < k as usize {
                             sums.resize(k as usize, (0.0, 0.0, 0.0));
@@ -92,8 +102,13 @@ impl Arena {
                         a.exit[i] = true;
                         exit = (exit.0 + centre.0, exit.1 + centre.1, exit.2 + 1.0);
                     }
-                    'S' => a.starts[0] = centre,
-                    'T' => a.starts[1] = centre,
+                    // a start stands on the same ground as the tile before it
+                    'S' | 'T' => {
+                        a.starts[(c == 'T') as usize] = centre;
+                        if x > 0 {
+                            a.ground[i] = a.ground[i - 1];
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -113,6 +128,11 @@ impl Arena {
     fn idx(&self, x: f64, y: f64) -> Option<usize> {
         let (tx, ty) = (x.floor() as i32, y.floor() as i32);
         (tx >= 0 && ty >= 0 && tx < self.w && ty < self.h).then(|| (ty * self.w + tx) as usize)
+    }
+
+    /// The ground at a point: plain ice off the map and under walls.
+    pub fn ground_at(&self, x: f64, y: f64) -> Ground {
+        self.idx(x, y).map(|i| self.ground[i]).unwrap_or_default()
     }
 
     pub fn cp_at(&self, x: f64, y: f64) -> u8 {
@@ -193,10 +213,10 @@ pub struct Rover {
     pub reload_lob: u32,
     /// When it was last hit, for the flash.
     pub hit_at: Option<u32>,
-    /// How far each track has rolled, left and right, metres (for the
+    /// How far each track has rolled, left and right, meters (for the
     /// drawing; nothing drives by it).
     pub odo: [f64; 2],
-    /// Where hits have scorched it, in its own metres (x right, y
+    /// Where hits have scorched it, in its own meters (x right, y
     /// forward), the latest last (for the drawing).
     pub scorch: Vec<(f64, f64)>,
 }
@@ -354,7 +374,10 @@ impl Sim {
     /// A run with these rovers at the challenge's starting spots (the
     /// first is the player's), bots allowed `timeout` a tick.
     pub fn with(ch_index: usize, entrants: Vec<Design>, timeout: std::time::Duration) -> Sim {
-        let ch = &challenge::ALL[ch_index];
+        Sim::on(&challenge::ALL[ch_index], entrants, timeout)
+    }
+
+    fn on(ch: &'static Challenge, entrants: Vec<Design>, timeout: std::time::Duration) -> Sim {
         let arena = Arena::parse(ch);
         let mut rovers = Vec::new();
         let mut events = vec![(0, format!("{}: go!", ch.name))];
@@ -523,6 +546,16 @@ impl Sim {
                 }
             },
             Kind::Gauge => self.rovers[i].rover.charge,
+            Kind::Sounder => {
+                let g = self.ground_ahead(i, value);
+                let hit = match mode {
+                    0 => g != Ground::Ice,
+                    1 => g == Ground::Snow,
+                    2 => g == Ground::Glaze,
+                    _ => g == Ground::Rough,
+                };
+                if hit { 1.0 } else { 0.0 }
+            }
             Kind::PelletGun => {
                 if self.rovers[i].rover.reload_pellet == 0 { 1.0 } else { 0.0 }
             }
@@ -531,6 +564,14 @@ impl Sim {
             }
             _ => 0.0,
         }
+    }
+
+    /// The ground `ahead` meters in front of rover `i`'s nose.
+    pub fn ground_ahead(&self, i: usize, ahead: f64) -> Ground {
+        let r = &self.rovers[i].rover;
+        let (dx, dy) = dir(r.h);
+        let d = self.rovers[i].build.radius + ahead;
+        self.arena.ground_at(r.x + dx * d, r.y + dy * d)
     }
 
     /// The offset to the nearest other rover still in play.
@@ -752,6 +793,7 @@ impl Sim {
             self.rovers[i].rover.drive = drive;
         }
         // 2. every rover moves
+        let arena = &self.arena;
         for e in self.rovers.iter_mut() {
             let b = &e.build;
             let r = &mut e.rover;
@@ -759,20 +801,22 @@ impl Sim {
                 continue;
             }
             let Drive { left, right, gyro, .. } = r.drive;
+            // what it stands on; on plain ice every factor is one
+            let ground = arena.ground_at(r.x, r.y);
             // the build: at the reference every factor is exactly one
-            let mut want = b.steer(left, right) * TURN_TRACKS + gyro * TURN_GYRO;
+            let mut want = b.steer(left, right, ground) * TURN_TRACKS + gyro * TURN_GYRO;
             if b.com_x != 0.0 {
                 want += b.pull(left, right);
             }
             r.spin += (want - r.spin) * (TURN_RESPONSE * DT * b.nimble).min(1.0);
             r.h = wrap(r.h + r.spin * DT);
             let (fx, fy) = dir(r.h);
-            let acc = b.thrust(left, right) * THRUST;
+            let acc = b.thrust(left, right, ground) * THRUST;
             r.vx += fx * acc * DT;
             r.vy += fy * acc * DT;
             let along = r.vx * fx + r.vy * fy;
             let side = r.vx * -fy + r.vy * fx;
-            let (drag_fwd, drag_side) = b.drag();
+            let (drag_fwd, drag_side) = b.drag(ground);
             let along = along * (1.0 - DRAG_FWD * drag_fwd * DT);
             let side = side * (1.0 - DRAG_SIDE * drag_side * DT);
             r.vx = fx * along - fy * side;
@@ -896,20 +940,34 @@ impl Sim {
         match self.ch.goal {
             Goal::Race => {
                 let n = self.arena.cp_centres.len();
-                let r = &mut self.rovers[0].rover;
-                if r.next_cp < n && self.arena.cp_at(r.x, r.y) as usize == r.next_cp + 1 {
-                    r.next_cp += 1;
-                    let msg = if r.next_cp == n { format!("Finish! {secs:.2} s") } else { format!("Checkpoint {} of {n} at {secs:.1} s", r.next_cp) };
-                    self.events.push((self.tick, msg));
-                    if r.next_cp == n {
-                        self.outcome = Outcome::Won(self.tick);
+                for i in 0..self.rovers.len() {
+                    let r = &mut self.rovers[i].rover;
+                    if r.next_cp >= n || self.arena.cp_at(r.x, r.y) as usize != r.next_cp + 1 {
+                        continue;
                     }
+                    r.next_cp += 1;
+                    let k = r.next_cp;
+                    // the other rover's checkpoints go in the feed by name
+                    let msg = match (i, k == n) {
+                        (0, true) => format!("Finish! {secs:.2} s"),
+                        (0, false) => format!("Checkpoint {k} of {n} at {secs:.1} s"),
+                        (_, true) => format!("{} is home at {secs:.2} s", self.who(i)),
+                        (_, false) => format!("{} passes {k} of {n} at {secs:.1} s", self.who(i)),
+                    };
+                    self.events.push((self.tick, msg));
                 }
+                let home = |i: usize| self.rovers.get(i).is_some_and(|e| e.rover.next_cp == n);
+                self.outcome = match (home(0), home(1)) {
+                    (true, true) => Outcome::Draw,
+                    (true, false) => Outcome::Won(self.tick),
+                    (false, true) => Outcome::Lost("the other rover was home first"),
+                    _ => Outcome::Running,
+                };
             }
             Goal::Maze => {
                 let r = &self.rovers[0].rover;
                 if self.arena.exit_at(r.x, r.y) {
-                    self.events.push((self.tick, format!("Through the hatch! {secs:.2} s")));
+                    self.events.push((self.tick, format!("{} {secs:.2} s", if self.ch.outside { "There it is!" } else { "Through the hatch!" })));
                     self.outcome = Outcome::Won(self.tick);
                 }
             }
@@ -1095,7 +1153,7 @@ wire 10 to 5 back
         ];
         for (ch, src) in cases {
             let mut row = format!("{ch:<12} {:<10}", Design::from_text(&src).unwrap().name);
-            for t in ["tread", "wheels", "skis", "pods", "legs", "spider", "hover"] {
+            for t in ["tread", "wheels", "studs", "skis", "pods", "legs", "spider", "hover"] {
                 let mut d = Design::from_text(&src).unwrap();
                 let mut h = d.look();
                 for p in h.pieces.iter_mut().filter(|p| p.key == "tread") {
@@ -1109,6 +1167,169 @@ wire 10 to 5 back
                     _ => "lost".to_string(),
                 };
                 row.push_str(&format!("  {t}: {res:<13}"));
+            }
+            println!("{row}");
+        }
+    }
+
+    /// Tries maps for a maze before one is picked: MAPS=<folder> cargo
+    /// test --release maze_candidates -- --ignored --nocapture runs the
+    /// follower on treads and other gear through every map in it.
+    #[test]
+    #[ignore]
+    fn maze_candidates() {
+        let Ok(dir) = std::env::var("MAPS") else { return };
+        for f in std::fs::read_dir(dir).unwrap() {
+            let f = f.unwrap().path();
+            let map: &'static str = std::fs::read_to_string(&f).unwrap().leak();
+            let base = &challenge::ALL[challenge::by_id("ridge").unwrap()];
+            let ch: &'static Challenge = Box::leak(Box::new(Challenge { map, ..base.clone() }));
+            let mut row = f.file_stem().unwrap().to_string_lossy().to_string();
+            for t in ["tread", "wheels", "studs", "pods", "legs", "spider", "skis", "hover"] {
+                let mut s = Sim::on(ch, vec![on_gear(FOLLOWER, t)], BOT_TIMEOUT);
+                s.run(u32::MAX);
+                row.push_str(&format!(" {t}:{}", if won(&s) { format!("{:.0}", s.secs()) } else { "-".into() }));
+            }
+            println!("map {row}");
+        }
+    }
+
+    /// This rover with its treads swapped for another running gear.
+    fn on_gear(src: &str, gear: &'static str) -> Design {
+        let mut d = Design::from_text(src).unwrap();
+        d.hull = None;
+        let mut h = d.look();
+        for p in h.pieces.iter_mut().filter(|p| p.key == "tread") {
+            p.key = gear;
+        }
+        d.hull = Some(h);
+        d
+    }
+
+    /// A rover for the finale: flat out, easing off near a checkpoint and
+    /// (with a sounder) before the glaze, on this running gear.
+    fn crosser(near: f64, ease: f64, gyro: u32, ahead: f64, gear: &'static str) -> Design {
+        let src = crate::design::MARMANDE.lines().filter(|l| !["paint", "piece", "mark"].iter().any(|w| l.starts_with(w))).collect::<Vec<_>>().join("\n");
+        let mut d = Design::from_text(&src.replace("icewire rover 2", "icewire rover 1")).unwrap();
+        for p in &mut d.parts {
+            match p.kind {
+                Kind::TrackLeft | Kind::TrackRight => p.value = 100.0,
+                Kind::Compare => p.value = near,
+                Kind::Number => p.value = ease,
+                Kind::Sounder => p.value = ahead,
+                Kind::Gyro => p.value = gyro as f64,
+                _ => {}
+            }
+        }
+        on_gear(&d.to_text(), gear)
+    }
+
+    /// Homer with more power, on a chassis and running gear, with ballast.
+    fn shover(power: u32, gyro: u32, chassis: usize, gear: &'static str, ballast: usize) -> Design {
+        let src = crate::design::STARTER.replace("value 60", &format!("value {power}")).replace("gyro at 34 14 value 2", &format!("gyro at 34 14 value {gyro}"));
+        let mut d = on_gear(&src, gear);
+        let mut h = d.hull.take().unwrap();
+        h.set_chassis(&crate::hull::CHASSIS_KINDS[chassis], &d);
+        for _ in 0..ballast {
+            'spot: for y in 9..crate::hull::PLATE_H {
+                for x in 10..28 {
+                    let p = crate::hull::Placed { key: "ballast", x, y, face: crate::hull::Face::N, mirror: false, part: None };
+                    if h.fits(&p, None) {
+                        h.pieces.push(p);
+                        break 'spot;
+                    }
+                }
+            }
+        }
+        d.hull = Some(h);
+        d
+    }
+
+    /// What wins the plug and the finale, and by how much: cargo test
+    /// --release search_outside -- --ignored --nocapture.
+    #[test]
+    #[ignore]
+    fn search_outside() {
+        let mut found: Vec<(&str, f64, String)> = Vec::new();
+        let mut go = |ch: &'static str, d: Design, what: String| {
+            let c = &challenge::ALL[challenge::by_id(ch).unwrap()];
+            if crate::stock::hull_cost(&d.look()) > c.budget {
+                return;
+            }
+            let mut s = Sim::new(challenge::by_id(ch).unwrap(), d);
+            s.run(u32::MAX);
+            if won(&s) {
+                found.push((ch, s.secs(), what));
+            }
+        };
+        let gears = ["tread", "wheels", "studs", "skis", "pods", "legs", "spider", "hover"];
+        for gear in gears {
+            for chassis in 0..3 {
+                for ballast in 0..3 {
+                    for power in [60, 80, 100] {
+                        for gyro in [2, 4, 6] {
+                            go("plug", shover(power, gyro, chassis, gear, ballast), format!("{gear} chassis {chassis} ballast {ballast} power {power} gyro {gyro}"));
+                            go("long-way-home", shover(power, gyro, chassis, gear, ballast), format!("{gear} chassis {chassis} ballast {ballast} power {power} gyro {gyro}"));
+                        }
+                    }
+                }
+            }
+            for near in [1.0, 2.0, 3.0, 4.0] {
+                for ease in [0.3, 0.6, 0.8] {
+                    for gyro in [4, 7, 10] {
+                        for ahead in [0.0, 1.0, 2.0] {
+                            go("long-way-home", crosser(near, ease, gyro, ahead, gear), format!("{gear} near {near} ease {ease} gyro {gyro} ahead {ahead}"));
+                            go("mirror", crosser(near, ease, gyro, ahead, gear), format!("{gear} near {near} ease {ease} gyro {gyro} ahead {ahead}"));
+                        }
+                    }
+                }
+            }
+        }
+        found.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap());
+        for ch in ["plug", "long-way-home", "mirror"] {
+            for gear in gears {
+                let of: Vec<_> = found.iter().filter(|f| f.0 == ch && f.2.starts_with(gear)).collect();
+                if let Some(f) = of.first() {
+                    println!("best {ch:<14} {:>5.1}s of {:>3}  {}", f.1, of.len(), f.2);
+                }
+            }
+        }
+    }
+
+    /// Every running gear in every challenge outside, with a few wirings:
+    /// cargo test --release outside_table -- --ignored --nocapture. No
+    /// gear should be best everywhere, and none useless everywhere.
+    #[test]
+    #[ignore]
+    fn outside_table() {
+        let homer = crate::design::STARTER;
+        let brute = homer.replace("value 60", "value 100").replace("gyro at 34 14 value 2", "gyro at 34 14 value 4");
+        let f = fighter(80, 5, 1.0, 0.0, 10.0);
+        let mut cases: Vec<(&str, String)> = Vec::new();
+        for ch in ["landing-field", "mirror", "long-way-home"] {
+            for src in [homer, &brute, RACER, crate::design::MARMANDE] {
+                cases.push((ch, src.to_string()));
+            }
+        }
+        cases.push(("ridge", FOLLOWER.to_string()));
+        cases.push(("plug", homer.to_string()));
+        cases.push(("plug", brute.clone()));
+        for src in [GUNNER, BRAWLER, &f] {
+            cases.push(("dish-farm", src.to_string()));
+        }
+        for (ch, src) in cases {
+            let mut row = format!("{ch:<14}{:<10}", Design::from_text(&src).unwrap().name);
+            for t in ["tread", "wheels", "studs", "skis", "pods", "legs", "spider", "hover"] {
+                let mut s = Sim::new(challenge::by_id(ch).unwrap(), on_gear(&src, t));
+                s.run(u32::MAX);
+                let charge = s.rovers[0].rover.charge;
+                let res = match s.outcome {
+                    Outcome::Won(_) if s.ch.goal == Goal::Battle => format!("{charge:.0}% {}*", s.ch.stars(s.secs(), charge)),
+                    Outcome::Won(_) => format!("{:.1}s {}*", s.secs(), s.ch.stars(s.secs(), charge)),
+                    Outcome::Draw => "draw".to_string(),
+                    _ => format!("lost {:.0}s", s.secs()),
+                };
+                row.push_str(&format!(" {t}: {res:<10}"));
             }
             println!("{row}");
         }
@@ -1247,6 +1468,58 @@ wire 10 to 5 back
             let charge = s.rovers[0].rover.charge;
             assert_eq!(s.ch.stars(s.secs(), charge), 3, "{ch}: {charge} left");
         }
+    }
+
+    /// Stars for this rover in this challenge, 0 when it does not win.
+    fn stars_of(ch: &str, d: Design) -> u8 {
+        let mut s = Sim::new(challenge::by_id(ch).unwrap(), d);
+        s.run(u32::MAX);
+        if won(&s) { s.ch.stars(s.secs(), s.rovers[0].rover.charge) } else { 0 }
+    }
+
+    #[test]
+    fn the_ladder_outside() {
+        let homer = crate::design::STARTER;
+        let brute = homer.replace("value 60", "value 100").replace("gyro at 34 14 value 2", "gyro at 34 14 value 4");
+        // the first night outside lets Homer round, and the right gear
+        // for snow earns the stars
+        assert_eq!(stars_of("landing-field", on_gear(homer, "tread")), 1);
+        assert_eq!(stars_of("landing-field", on_gear(&brute, "tread")), 2);
+        assert_eq!(stars_of("landing-field", on_gear(&brute, "pods")), 3);
+        // Blixt beats Homer; more power beats Blixt; studs do it well
+        assert_eq!(stars_of("mirror", on_gear(homer, "tread")), 0);
+        assert_eq!(stars_of("mirror", on_gear(&brute, "tread")), 2);
+        assert_eq!(stars_of("mirror", on_gear(&brute, "studs")), 3);
+        // the ridge: treads grind through, legs walk it, wheels never do
+        assert_eq!(stars_of("ridge", on_gear(FOLLOWER, "tread")), 1);
+        assert_eq!(stars_of("ridge", on_gear(FOLLOWER, "legs")), 3);
+        assert_eq!(stars_of("ridge", on_gear(FOLLOWER, "wheels")), 0);
+        // Walrus: weight and something that holds on glaze
+        assert_eq!(stars_of("plug", on_gear(&brute, "tread")), 0);
+        assert_eq!(stars_of("plug", shover(100, 2, 2, "spider", 1)), 3);
+        // Echo: aiming matters, and so do the feet
+        assert_eq!(stars_of("dish-farm", on_gear(GUNNER, "tread")), 0);
+        assert_eq!(stars_of("dish-farm", on_gear(&fighter(80, 5, 1.0, 0.0, 10.0), "tread")), 1);
+        assert_eq!(stars_of("dish-farm", on_gear(&fighter(80, 5, 1.0, 0.0, 10.0), "studs")), 3);
+        // Marmande beats plain power on treads, not on pods
+        assert_eq!(stars_of("long-way-home", on_gear(&brute, "tread")), 0);
+        assert_eq!(stars_of("long-way-home", shover(100, 2, 0, "pods", 0)), 3);
+    }
+
+    #[test]
+    fn the_sounder_hears_the_ground_ahead() {
+        let mut s = Sim::new(challenge::by_id("plug").unwrap(), Design::from_text(crate::design::STARTER).unwrap());
+        let put = |s: &mut Sim, x: f64, y: f64| (s.rovers[0].rover.x, s.rovers[0].rover.y) = (x, y);
+        s.rovers[0].rover.h = rad(90.0);
+        put(&mut s, 3.0, 7.5);
+        let hear = |s: &mut Sim, mode, ahead| s.read(0, Kind::Sounder, Mount::Nose, mode, ahead);
+        // on the glaze, the snow cap starts about 2.5 m on
+        assert_eq!([0, 1, 2, 3].map(|m| hear(&mut s, m, 0.0)), [1.0, 0.0, 1.0, 0.0]);
+        assert_eq!([0, 1, 2, 3].map(|m| hear(&mut s, m, 4.0)), [1.0, 1.0, 0.0, 0.0]);
+        // in the station there is nothing to hear
+        let mut s = Sim::new(0, Design::from_text(crate::design::STARTER).unwrap());
+        assert_eq!(hear(&mut s, 0, 1.0), 0.0);
+        assert!(crate::bot::readings(&mut s, 0).contains("\nground 0 ice 1 ice 2 ice\n"));
     }
 
     #[test]

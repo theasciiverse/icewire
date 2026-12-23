@@ -124,7 +124,7 @@ pub const BEATS: [Beat; 17] = [
     },
     Beat {
         title: "How far",
-        say: "A second compass, set to distance (\u{2192} twice): metres to the next checkpoint. A compare asks a question of it: is a greater than b? Set b to 3. It gives 1 while the checkpoint is more than 3 metres off, and 0 once it is close.",
+        say: "A second compass, set to distance (\u{2192} twice): meters to the next checkpoint. A compare asks a question of it: is a greater than b? Set b to 3. It gives 1 while the checkpoint is more than 3 meters off, and 0 once it is close.",
         acts: &[Goto(SENSE_X, 14), Add(Kind::Compass), Choose(0, 2), Goto(LOGIC_X, 14), Add(Kind::Compare), Type(1, "3"), Wire((Kind::Compass, 1), (Kind::Compare, 0), 0)],
     },
     Beat {

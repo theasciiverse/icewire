@@ -26,6 +26,7 @@ mod ui;
 use app::{App, Screen};
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -41,12 +42,14 @@ the night league's challenges on Europa. In the game, ? shows the keys.
 
   --challenge ID   start on the bench with this challenge picked:
                    ring-hall, cold-stores, puck,
-                   boiler-room, long-window, laundry or dome
+                   boiler-room, long-window, laundry, dome,
+                   landing-field, mirror, ridge, plug, dish-farm
+                   or long-way-home
   --learn          watch and learn: a rover wired step by step, with
                    every key shown (nothing is saved)
   --demo           watch a short tour (nothing is saved)
   --replay FILE    watch a saved match
-  --look ROVER     print a rover's hull in colour (a rover file, or a
+  --look ROVER     print a rover's hull in color (a rover file, or a
                    built-in rover's name: homer, sprocket, kettle, ...)
   --tournament ... rovers and bots fight each other headless; see
                    icewire --tournament --help
@@ -325,7 +328,12 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Result<()>
         }
         // 30 frames a second while something moves, else on change
         if dirty || (tick.is_multiple_of(2) && (app.running() || app.msg.is_some())) {
-            terminal.draw(|f| ui::draw(f, app))?;
+            // the whole frame at once, for terminals that can (the others
+            // skip the marks)
+            execute!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
+            let drawn = terminal.draw(|f| ui::draw(f, app)).map(|_| ());
+            execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
+            drawn?;
             dirty = false;
         }
         if snapshot.elapsed() >= SNAPSHOT_EVERY {

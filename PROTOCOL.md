@@ -50,7 +50,8 @@ end
 
 The first line names the protocol and its version. `rover` is the rover's
 name (spaces become `_`), `challenge` the challenge's id: `ring-hall`,
-`cold-stores`, `puck`, `boiler-room`, `long-window`, `laundry` or `dome`.
+`cold-stores`, `puck`, `boiler-room`, `long-window`, `laundry`, `dome`,
+`landing-field`, `mirror`, `ridge`, `plug`, `dish-farm` or `long-way-home`.
 Later versions may add lines before `end`; skip any you do not know.
 
 The bot answers with one line, the version it speaks:
@@ -74,6 +75,7 @@ bumper nose 0 right 0 tail 0 left 0
 compass heading 90 bearing -12.5 distance 14.2
 radar bearing 33 distance 5.1
 charge 100
+ground 0 ice 1 ice 2 snow
 loaded pellet 1 lobber 0
 speed 1.92
 end
@@ -83,16 +85,18 @@ end
 |---|---|
 | `tick N` | the tick number, from 0 |
 | `time S` | seconds since the start |
-| `ranger SIDE M ...` | metres from the hull to the nearest wall, rover or edge, looking out from the nose, right, tail and left; at most 8 |
+| `ranger SIDE M ...` | meters from the hull to the nearest wall, rover or edge, looking out from the nose, right, tail and left; at most 8 |
 | `bumper SIDE B ...` | 1 while that quarter of the rover touches something, else 0 |
-| `compass heading H bearing B distance D` | heading in degrees, 0 up the map, clockwise to 360; bearing to the challenge's beacon, -180 to 180, positive to the right of the nose; distance to the beacon in metres |
+| `compass heading H bearing B distance D` | heading in degrees, 0 up the map, clockwise to 360; bearing to the challenge's beacon, -180 to 180, positive to the right of the nose; distance to the beacon in meters |
 | `radar bearing B distance D` | the same for the nearest other rover still in play; distance 99 and bearing 0 when there is none |
 | `charge C` | the rover's own charge, 0 to 100 (it matters in battles) |
+| `ground M KIND ...` | what the ground is right under the nose, 1 meter and 2 meters ahead of it: `ice`, `snow`, `glaze` or `rough` (always `ice` inside the station; since 0.8.0) |
 | `loaded pellet P lobber L` | 1 when that weapon is ready to fire |
-| `speed V` | metres a second |
+| `speed V` | meters a second |
 
 The beacon is the next checkpoint in a race, the hatch in the Cold
-Stores, and the other rover in the Puck and in battles. Later versions
+Stores, the relay box in the Ridge, and the other rover in the Puck, the
+Plug and battles. Later versions
 may add lines; skip any you do not know.
 
 ## Every tick: commands
@@ -104,7 +108,7 @@ The bot answers with any of these lines, then `end`:
 | `tracks L R` | left and right track, each -1 (full back) to 1 (full ahead) |
 | `gyro S` | spin, -1 to 1; positive turns right |
 | `fire` | fire the pellet gun, if it is loaded |
-| `lob M` | lob slush M metres ahead (1.5 to 8), if the lobber is loaded |
+| `lob M` | lob slush M meters ahead (1.5 to 8), if the lobber is loaded |
 | `say ...` | ignored; handy for leaving notes in a log |
 
 Anything not given counts as 0 (or not fired) for that tick, so an empty

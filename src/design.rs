@@ -55,6 +55,7 @@ impl Part {
             Kind::Compass => parts::COMPASS_MODES[self.mode].to_string(),
             Kind::Radar => parts::RADAR_MODES[self.mode].to_string(),
             Kind::Gauge => "charge".to_string(),
+            Kind::Sounder => format!("{} {}m", parts::SOUNDER_MODES[self.mode], val()),
             Kind::Lobber => {
                 if b_wired { "aimed".to_string() } else { format!("{}m", val()) }
             }
@@ -519,7 +520,7 @@ wire 9 to 10 left
 ";
 
 /// Ines's rover for laundry night: turns to face, keeps three or four
-/// metres away, fires whenever it is aimed and lobs when it is far.
+/// meters away, fires whenever it is aimed and lobs when it is far.
 pub const KETTLE: &str = "icewire rover 1
 name Kettle
 part 1 radar at 4 2 mode bearing
@@ -596,6 +597,155 @@ wire 14 to 15 back
 wire 14 to 16 back
 ";
 
+/// Oskar's rover for the frozen lake: flat out for the beacon, always,
+/// and wide on every corner.
+pub const BLIXT: &str = "icewire rover 2
+name Blixt
+part 1 compass at 4 2 mode bearing
+part 2 number at 4 9 value 1
+part 3 track-left at 40 2 value 80
+part 4 track-right at 40 9 value 80
+part 5 gyro at 40 16 value 3
+wire 1 to 5 right
+wire 2 to 3 fwd
+wire 2 to 4 fwd
+paint amber 8 6 17 20
+paint white 18 6 20 20
+paint amber 21 6 30 20
+piece hull at 8 6
+piece wheels at 3 5 part 3
+piece wheels at 31 5 mirror part 4
+piece compass at 25 15 part 1
+piece gyro at 25 11 part 5
+piece headlight at 13 6
+piece headlight at 23 6
+piece taillight at 13 19
+piece taillight at 23 19
+";
+
+/// Sami's second rover, Tumbler's big sibling: a Hauler, flat out.
+pub const WALRUS: &str = "icewire rover 2
+name Walrus
+part 1 compass at 4 2 mode bearing
+part 2 number at 4 9 value 1
+part 3 track-left at 40 2 value 100
+part 4 track-right at 40 9 value 100
+part 5 gyro at 40 16 value 3
+wire 1 to 5 right
+wire 2 to 3 fwd
+wire 2 to 4 fwd
+paint slate 5 4 33 22
+mark 17 5 ┃ white
+mark 21 5 ┃ white
+mark 17 6 ┃ white
+mark 21 6 ┃ white
+piece hull-hauler at 5 4
+piece tread at 0 5 part 3
+piece tread at 34 5 mirror part 4
+piece compass at 25 15 part 1
+piece gyro at 25 11 part 5
+piece headlight at 10 4
+piece headlight at 26 4
+piece taillight at 10 21
+piece taillight at 26 21
+";
+
+/// Ruben's rover for the dish farm: faces you, fires when it is aimed and
+/// lobs from range, comes in fast from far and slowly from near.
+pub const ECHO: &str = "icewire rover 2
+name Echo
+part 1 radar at 4 2 mode bearing
+part 2 radar at 4 9 mode distance
+part 3 compare at 22 2 mode > value -10
+part 4 compare at 22 9 mode < value 10
+part 5 and at 40 2
+part 6 compare at 22 16 mode > value 4
+part 7 number at 4 23 value 0.4
+part 8 or at 40 16
+part 9 compare at 22 23 mode > value 2
+part 10 and at 58 23
+part 11 track-left at 76 2 value 90
+part 12 track-right at 76 9 value 90
+part 13 gyro at 76 16 value 4
+part 14 pellet-gun at 76 23
+part 15 lobber at 76 30 value 4
+wire 1 to 13 right
+wire 1 to 3 a
+wire 1 to 4 a
+wire 3 to 5 a
+wire 4 to 5 b
+wire 5 to 14 fire
+wire 2 to 6 a
+wire 6 to 8 a
+wire 7 to 8 b
+wire 8 to 11 fwd
+wire 8 to 12 fwd
+wire 2 to 9 a
+wire 9 to 10 a
+wire 5 to 10 b
+wire 10 to 15 fire
+wire 2 to 15 range
+paint white 8 6 30 9
+paint blue 8 10 30 20
+mark 11 7 ╲ white
+mark 12 7 │ white
+mark 13 7 ╱ white
+mark 25 7 ╲ white
+mark 26 7 │ white
+mark 27 7 ╱ white
+piece hull at 8 6
+piece pods at 3 5 part 11
+piece pods at 31 5 mirror part 12
+piece gun at 15 0 part 14
+piece lobber at 17 16 part 15
+piece radar at 10 15 part 1
+piece radar at 24 15 part 2
+piece gyro at 25 11 part 13
+piece headlight at 13 6
+piece headlight at 23 6
+piece taillight at 13 19
+piece taillight at 23 19
+";
+
+/// Hana's own rover: hard for the beacon, easing off near a checkpoint
+/// and wherever its sounder hears glaze ahead.
+pub const MARMANDE: &str = "icewire rover 2
+name Marmande
+part 1 compass at 4 2 mode bearing
+part 2 compass at 4 9 mode distance
+part 3 compare at 22 9 mode < value 2.5
+part 4 sounder at 4 16 mode glaze value 1
+part 5 or at 40 9
+part 6 not at 58 9
+part 7 number at 4 23 value 0.6
+part 8 or at 76 9
+part 9 track-left at 94 2 value 95
+part 10 track-right at 94 9 value 95
+part 11 gyro at 94 16 value 6
+wire 1 to 11 right
+wire 2 to 3 a
+wire 3 to 5 a
+wire 4 to 5 b
+wire 5 to 6 in
+wire 6 to 8 a
+wire 7 to 8 b
+wire 8 to 9 fwd
+wire 8 to 10 fwd
+paint green 8 6 30 9
+paint red 8 10 30 20
+piece hull at 8 6
+piece pods at 3 5 part 9
+piece pods at 31 5 mirror part 10
+piece compass at 25 15 part 1
+piece compass at 11 15 part 2
+piece gyro at 25 11 part 11
+piece sounder at 15 16 part 4
+piece headlight at 13 6
+piece headlight at 23 6
+piece taillight at 13 19
+piece taillight at 23 19
+";
+
 /// The demo's fighter: heads for the other rover firing pellets, and lobs
 /// slush at whatever distance the compass gives.
 pub const SLEET: &str = "icewire rover 1
@@ -642,7 +792,7 @@ mod tests {
 
     #[test]
     fn text_round_trips() {
-        for src in [STARTER, TUMBLER, COMET, SPROCKET, KETTLE, NIGHTJAR] {
+        for src in [STARTER, TUMBLER, COMET, SPROCKET, KETTLE, NIGHTJAR, BLIXT, WALRUS, ECHO, MARMANDE] {
             let d = Design::from_text(src).unwrap();
             let again = Design::from_text(&d.to_text()).unwrap();
             assert_eq!(d, again);
@@ -680,5 +830,40 @@ mod tests {
         assert_eq!(clean_name("../../etc"), "etc");
         assert_eq!(clean_name("  "), "Unnamed");
         assert_eq!(clean_name("Ice Mule 2"), "Ice Mule 2");
+    }
+}
+
+#[cfg(test)]
+mod dress {
+    use super::*;
+    use crate::hull::{CHASSIS_KINDS, Colour};
+
+    /// Prints the second season's rivals with their bodies on, for the
+    /// constants above: cargo test --release dress_rivals -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn dress_rivals() {
+        type Marks = &'static [(i32, i32, char)];
+        let rivals: [(&str, &str, usize, usize, Colour, Colour, Marks); 4] = [
+            (BLIXT, "wheels", 0, 1, Colour::Amber, Colour::White, &[]),
+            (WALRUS, "tread", 2, 0, Colour::Slate, Colour::Slate, &[(17, 5, '┃'), (21, 5, '┃'), (17, 6, '┃'), (21, 6, '┃')]),
+            (ECHO, "pods", 0, 3, Colour::Blue, Colour::White, &[(11, 7, '╲'), (12, 7, '│'), (13, 7, '╱'), (25, 7, '╲'), (26, 7, '│'), (27, 7, '╱')]),
+            (MARMANDE, "pods", 0, 3, Colour::Red, Colour::Green, &[]),
+        ];
+        for (src, gear, chassis, scheme, a, b, marks) in rivals {
+            let mut d = Design::from_text(src).unwrap();
+            d.hull = None;
+            let mut h = d.look();
+            h.set_chassis(&CHASSIS_KINDS[chassis], &d);
+            for p in h.pieces.iter_mut().filter(|p| p.key == "tread") {
+                p.key = gear;
+            }
+            h.scheme(scheme, a, b);
+            for &(x, y, ch) in marks {
+                h.set_mark(x, y, Some((ch, Colour::White)));
+            }
+            d.hull = Some(h);
+            println!("=== {}\n{}", d.name.to_uppercase(), d.to_text());
+        }
     }
 }

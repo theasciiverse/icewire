@@ -16,13 +16,13 @@ Runs every pair of rovers against each other twice, once from each side,
 with nobody watching, and saves each match as a replay
 (watch one with icewire --replay FILE).
 
-A ROVER is a built-in rover (sprocket, kettle, nightjar, tumbler, sleet,
+A ROVER is a built-in rover (sprocket, kettle, nightjar, tumbler, echo, walrus, sleet,
 homer, comet), one of the example bots (shellby, dodger), a .rover, .lua
 or .bot file, or any command line that starts a bot (quote it), for
 example \"python3 examples/dodger.py\".
 
   --challenge ID   where they fight: boiler-room (the default), laundry,
-                   dome or puck
+                   dome, puck, plug or dish-farm
   --timeout MS     how long a bot has to answer each tick (default 100)
   --replays DIR    where the replays go (default: the state folder's
                    replays/ folder)
@@ -42,6 +42,10 @@ pub fn entrant(arg: &str) -> Result<Design, String> {
         "kettle" => Some(design::KETTLE),
         "nightjar" => Some(design::NIGHTJAR),
         "tumbler" => Some(design::TUMBLER),
+        "blixt" => Some(design::BLIXT),
+        "walrus" => Some(design::WALRUS),
+        "echo" => Some(design::ECHO),
+        "marmande" => Some(design::MARMANDE),
         "sleet" => Some(design::SLEET),
         "homer" => Some(design::STARTER),
         "comet" => Some(design::COMET),
@@ -210,7 +214,8 @@ pub fn main(args: &[String]) -> Result<(), String> {
     }
     let goal = challenge::ALL[s.challenge].goal;
     if goal != Goal::Battle && goal != Goal::Sumo {
-        return Err(format!("{} is for one rover; pick boiler-room, laundry, dome or puck", challenge::ALL[s.challenge].name));
+        let ids: Vec<&str> = challenge::ALL.iter().filter(|c| matches!(c.goal, Goal::Battle | Goal::Sumo)).map(|c| c.id).collect();
+        return Err(format!("{} is not for tournaments; pick one of {}", challenge::ALL[s.challenge].name, ids.join(", ")));
     }
     if names.len() < 2 {
         return Err(format!("a tournament needs at least two rovers\n\n{USAGE}"));

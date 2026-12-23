@@ -28,7 +28,8 @@ at midnight, facing a matte black rover nobody will admit to wiring. In
 between: Hana and her stopwatch, Oskar who is always faster, Sami and the
 meltwater, and Ruben from comms, who fights in the boiler room and sends
 his daughter forty-minute messages about it. Each night is a scene, a
-challenge and what came after. Free play opens every challenge at once.
+challenge and what came after. Free play opens every
+challenge at once.
 
 - **Ring Hall Run.** One lap of the lower deck, past the laundry and the
   pump columns, eight checkpoints in order. Homer, the rover waiting in
@@ -51,6 +52,29 @@ challenge and what came after. Free play opens every challenge at once.
 - **Lights Out in the Dome.** Nightjar presses in when you are weak and
   backs away when it is.
 
+Then the notebook is yours, the director lends you a crawler, and the
+second season is run **out on the ice**, six nights under Jupiter where the
+ground changes underfoot:
+
+- **The Landing Field.** Round a parked shuttle, with drifts of vent snow
+  across every straight line.
+- **The Mirror.** A lake of frozen meltwater, and at last Oskar's rover,
+  Blixt, on the same course at the same time as you. First one home wins.
+- **The Ridge.** A maze of broken ice and rubble, with a relay box to
+  fetch from the far side.
+- **The Plug.** The Puck again, on glaze, against Walrus, which is as wide
+  as a door.
+- **The Dish Farm.** Ruben's Echo, wired by his daughter, among the
+  antennas.
+- **The Long Way Home.** Over every kind of ground against Marmande, the
+  rover Hana never said she had.
+
+Snow is slow for whatever sinks in: skis and hover skirts glide over it,
+track pods nearly do. On glaze tracks slip and slide on; studded wheels
+bite. Rough ice stops skis, skirts and wheels, and legs step over it.
+No running gear is best everywhere, and the hull's side panel shows how
+fast yours goes on each.
+
 In a battle every rover starts with 100 charge; a pellet takes 5, a ball
 of slush 15, and a rover at 0 stalls where it stands. Each challenge gives
 a star for finishing or winning and two more for beating the times on the
@@ -63,7 +87,8 @@ reach with the parts you have; the third ones take some thought.
   near, a ranger that measures how far it is to the first thing ahead, a
   compass that knows your heading, or the bearing and distance to the
   challenge's beacon, a radar that finds the nearest rover through walls,
-  and a gauge that reads your own charge.
+  a gauge that reads your own charge, and a sounder that hears whether the
+  ground ahead is snow, glaze or rough.
 - **Logic:** AND, OR, NOT, compare, timer, toggle, counter, memory and a
   number. Signals are numbers, 0 is off and anything else is on. AND
   passes its second input along while the first is on, so it doubles as a
@@ -127,7 +152,8 @@ Every piece comes from the station's stores and has a price, and every
 challenge has a budget, shown in the header: a rover over budget does not
 run. The stores start with the Mule and the basics, and a crate from
 Earth comes in after each league night won (wheels, the Skiff, skis,
-track pods, armour, the Hauler, hover skirts, walker and spider legs, more decoration). Armour plate takes a quarter off every
+track pods, armour, the Hauler, hover skirts, walker and spider legs,
+studded wheels, more decoration). Armour plate takes a quarter off every
 hit on the side it covers; ballast is dead weight, for not being shoved.
 
 | Key | In the hull |
@@ -140,14 +166,14 @@ hit on the side it covers; ballast is dead weight, for not being shoved.
 | c | the chassis: Mule, Skiff (narrow, light, quick to turn, small to hit, short of room, slowed most by heavy kit) or Hauler (wide, heavy, hard to shove, carries heavy kit best, easy to hit) |
 | x | take a piece off |
 | z | the plate twice as big, or all at once |
-| p | paint: Space brush, Enter dab, f fill, s a scheme (stripes, band, chequer, camouflage), [ ] colour, i pick a colour |
+| p | paint: Space brush, Enter dab, f fill, s a scheme (stripes, band, checker, camouflage), [ ] color, i pick a color |
 | g | draw by hand: type a name, a number or art on the plate; Tab and Enter for glyphs hard to type |
 | b | the Wiring tab |
 
 The build drives the rover. The running gear, the turret, the mortar,
 radar dishes, bumpers, armour and ballast have weight: a heavy rover is
 slow off the mark and hard to shove. Wheels are quicker but slide on the
-ice; skis glide far and turn wide; track pods grip nearly like treads and
+ice; studded wheels hold it better and are slower; skis glide far and turn wide; track pods grip nearly like treads and
 are a little quicker; walker legs never slide and push harder but walk
 slowly; spider legs are the slowest, grippiest and strongest pushers of
 all; hover skirts are the fastest flat out, but hardly grip and drift on
@@ -158,7 +184,7 @@ nothing. The side panel shows mass, top speed, spin and grip as you
 build, and marks the centre of mass on the plate.
 
 The arena draws the same rover small, at any angle: the paint, the treads,
-the outline in your colour, lights front and back, and the turret, eyes,
+the outline in your color, lights front and back, and the turret, eyes,
 radar and mortar as letters of their own. `icewire --look ROVER` prints a
 rover's hull.
 
@@ -197,8 +223,9 @@ end
 Icewire calls `tick()` sixty times a second. A script reads
 `bumper(side)`, `whisker(side, reach)`, `ranger(side)`,
 `compass("heading" | "bearing" | "distance")`, `radar("bearing" |
-"distance")`, `gauge()` and `time()`, and sets `tracks(left, right)` and
-`gyro(spin)` (each -1 to 1), `fire()` and `lob(metres)`; `loaded("pellet"
+"distance")`, `ground("any" | "snow" | "glaze" | "rough", ahead)`,
+`gauge()` and `time()`, and sets `tracks(left, right)` and
+`gyro(spin)` (each -1 to 1), `fire()` and `lob(meters)`; `loaded("pellet"
 | "lobber")` says what is ready. Scripts run sandboxed in Lua 5.4: math,
 string, table and utf8, nothing that touches files or the system, and at
 most 50,000 instructions a tick. A tick over budget drives nothing, and
@@ -321,6 +348,6 @@ cargo test
 The session log level comes from `ICEWIRE_LOG` (default `info`;
 `debug` logs every key and a snapshot each second).
 
-## Licence
+## License
 
 MIT. Made for Asciiverse by David Sandquist, 2026, with Ratatui.

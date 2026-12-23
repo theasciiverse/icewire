@@ -16,7 +16,7 @@ Beside the wiring sits the rover's body, built from pieces you pick and
 place on a light Skiff, a Mule or a heavy Hauler: treads with their road
 wheels, wheels or skis, a turret, a slush
 mortar, a radar dish, eyes for the rangers, and fins, lights, a spoiler
-or a rooftop beacon just because. Paint it any of twelve colours. Where an
+or a rooftop beacon just because. Paint it any of twelve colors. Where an
 eye sits is where it looks, and the build drives: a heavy rover is slow
 off the mark and hard to shove, wheels slide on the ice, and weight off
 the middle pulls it to one side. Out in the arena your rover crosses the
@@ -51,6 +51,14 @@ sends his daughter forty-minute messages about it.
   firing
 - **Lights Out in the Dome**: Nightjar, which presses in when you are weak
   and backs away when it is
+
+Then the notebook is yours, and the league goes **out on the ice** for a
+second season of six nights: round a snowed-in shuttle, over a frozen lake
+against Oskar's Blixt, through a ridge of rubble, onto a frozen vent with
+Sami's enormous Walrus, in among the antennas with Ruben's Echo, and home
+the long way against the rover Hana never said she had. Snow, glaze and
+broken ice each want different running gear, and a sounder hears what is
+coming before you are on it.
 
 Every rover goes into battle with 100 charge, and at 0 it stalls where it
 stands. Each challenge has three stars, for the time on the wall or the

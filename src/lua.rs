@@ -181,6 +181,15 @@ impl LuaBrain {
                 })?,
             )?;
             g.set(
+                "ground",
+                scope.create_function(|_, (m, ahead): (Option<String>, Option<f64>)| {
+                    need(Kind::Sounder, "ground")?;
+                    let ahead = ahead.unwrap_or(1.0);
+                    let ahead = if ahead.is_finite() { ahead.clamp(0.0, parts::SOUNDER_MAX) } else { 1.0 };
+                    Ok(read(Kind::Sounder, Mount::Nose, mode(m, &parts::SOUNDER_MODES, 0, "ground")?, ahead))
+                })?,
+            )?;
+            g.set(
                 "loaded",
                 scope.create_function(|_, w: Option<String>| {
                     let kind = match w.as_deref().unwrap_or("pellet") {
@@ -272,8 +281,9 @@ pub fn compile(d: &Design) -> String {
 --          ranger(side) gauge() time()
 --          compass(\"heading\"|\"bearing\"|\"distance\")
 --          radar(\"bearing\"|\"distance\")
+--          ground(\"any\"|\"snow\"|\"glaze\"|\"rough\", ahead)
 -- Drive    tracks(left, right) gyro(spin), -1 to 1
--- Weapons  fire() lob(metres) loaded(\"pellet\"|\"lobber\")
+-- Weapons  fire() lob(meters) loaded(\"pellet\"|\"lobber\")
 -- Helpers  on(x) bit(test) clamp(x) round(x) print(...)
 -- Sides    \"nose\" \"right\" \"tail\" \"left\" (bumper: \"all\")
 
@@ -310,6 +320,7 @@ pub fn compile(d: &Design) -> String {
             Kind::Compass => line(&mut s, format!("out[{n}] = compass(\"{}\")", parts::COMPASS_MODES[p.mode])),
             Kind::Radar => line(&mut s, format!("out[{n}] = radar(\"{}\")", parts::RADAR_MODES[p.mode])),
             Kind::Gauge => line(&mut s, format!("out[{n}] = gauge()")),
+            Kind::Sounder => line(&mut s, format!("out[{n}] = ground(\"{}\", {})", parts::SOUNDER_MODES[p.mode], num(p.value))),
             Kind::And => line(&mut s, format!("if on({a}) then out[{n}] = {b_in} else out[{n}] = 0.0 end")),
             Kind::Or => line(&mut s, format!("if on({a}) then out[{n}] = {a} else out[{n}] = {b_in} end")),
             Kind::Not => line(&mut s, format!("out[{n}] = bit(not on({a}))")),
@@ -354,8 +365,9 @@ pub const STARTER: &str = "-- Icewire rover: Scribbler
 --          ranger(side) gauge() time()
 --          compass(\"heading\"|\"bearing\"|\"distance\")
 --          radar(\"bearing\"|\"distance\")
+--          ground(\"any\"|\"snow\"|\"glaze\"|\"rough\", ahead)
 -- Drive    tracks(left, right) gyro(spin), -1 to 1
--- Weapons  fire() lob(metres) loaded(\"pellet\"|\"lobber\")
+-- Weapons  fire() lob(meters) loaded(\"pellet\"|\"lobber\")
 -- Helpers  on(x) bit(test) clamp(x) round(x) print(...)
 -- Sides    \"nose\" \"right\" \"tail\" \"left\" (bumper: \"all\")
 
@@ -393,6 +405,10 @@ mod tests {
             ("laundry", design::KETTLE),
             ("dome", design::NIGHTJAR),
             ("boiler-room", design::SPROCKET),
+            ("mirror", design::BLIXT),
+            ("plug", design::WALRUS),
+            ("dish-farm", design::ECHO),
+            ("long-way-home", design::MARMANDE),
         ];
         for (ch, src) in cases {
             let wired = Design::from_text(src).unwrap();

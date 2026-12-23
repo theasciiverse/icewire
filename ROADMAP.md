@@ -208,6 +208,33 @@ bench, and building wanted a proper stock of parts with prices.
       the side it covers (each more plate a quarter of what is left);
       ballast is dead weight. Both weigh, so both slow the rover.
 
+## 0.8.0: out on the ice (built 2026-12-23)
+
+Seven kinds of running gear and only one kind of floor: on plain ice hover
+skirts won nearly every race. So the league goes outside.
+
+- [x] **Ground.** Snow, glaze and rough ice beside plain ice, tile by tile
+      in the map. Every running gear has its own push, drag, grip and turn
+      on each. On plain ice every factor is one, so nothing inside the
+      station drives differently (all three measuring tables unchanged).
+- [x] **The sounder.** A sensor that hears the ground up to 4 m ahead:
+      any, snow, glaze or rough. In the wiring, in Lua (`ground()`) and as
+      a line in the bot protocol.
+- [x] **Races against another rover.** First one home wins; the card with
+      both rovers comes up before them.
+- [x] **A second season.** Six nights: the Landing Field, the Mirror
+      (Oskar's Blixt), the Ridge, the Plug (Sami's Walrus), the Dish Farm
+      (Ruben's Echo) and the Long Way Home (Hana's Marmande). A different
+      running gear does best on each course; `the_ladder_outside` pins it.
+- [x] **Studded wheels**, in a seventh crate after Laundry Night.
+- [x] **A steady view.** The camera rests while your rover is near the
+      middle, a rover it follows sits still on screen instead of trembling
+      by a cell (`shake_table` measures it), it eases between you and a
+      rival, and each frame reaches the terminal whole.
+- [x] Fixed: the parts library and the boiler room's brief gave old numbers for pellets
+      and slush (8 and 20; they take 5 and 15), and the parts and
+      challenge lists ran off the bottom of small terminals.
+
 ## 1.0.0
 
 Waits on David playing it.

@@ -1,6 +1,7 @@
 //! Everything drawn: title, garage, challenges, parts library, help, the
 //! wiring bench and the arena.
 
+use crate::chassis::Ground;
 use crate::app::{App, Mode, Popup, RunResult, SPEEDS, Screen, TITLE_MENU};
 use crate::campaign;
 use crate::challenge::{self, Goal};
@@ -26,6 +27,13 @@ const GOOD: Color = Color::Rgb(120, 230, 150);
 const BAD: Color = Color::Rgb(255, 110, 100);
 const WALL: Color = Color::Rgb(38, 58, 86);
 const WALL_EDGE: Color = Color::Rgb(70, 100, 140);
+/// The ice ridges that wall in a course outside.
+const RIDGE: Color = Color::Rgb(66, 82, 100);
+/// Plain ice outside: a color of its own, since a terminal's background
+/// can be close to the snow's.
+const OPEN_ICE: Color = Color::Rgb(13, 17, 27);
+const GLAZE: Color = Color::Rgb(8, 36, 56);
+const RIDGE_EDGE: Color = Color::Rgb(150, 175, 195);
 const SLUSH: Color = Color::Rgb(12, 22, 36);
 const ME: Color = Color::Rgb(120, 230, 255);
 const THEM: Color = Color::Rgb(255, 140, 90);
@@ -293,9 +301,15 @@ fn title(f: &mut Frame, app: &App, area: Rect) {
 
 fn league(f: &mut Frame, app: &App, area: Rect) {
     let [main, foot] = Layout::vertical([Constraint::Min(5), Constraint::Length(1)]).areas(area);
-    let [list, side] = Layout::horizontal([Constraint::Length(36), Constraint::Min(20)]).areas(main);
-    let mut lines = vec![Line::from(Span::styled("A first season on Conamara Station", Style::default().fg(DIM))), Line::from("")];
+    let [list, side] = Layout::horizontal([Constraint::Length(38), Constraint::Min(20)]).areas(main);
+    let mut lines = Vec::new();
     for (i, c) in campaign::CHAPTERS.iter().enumerate() {
+        if let Some((_, title)) = campaign::SEASONS.iter().find(|s| s.0 == i) {
+            if i > 0 {
+                lines.push(Line::from(""));
+            }
+            lines.push(Line::from(Span::styled(*title, Style::default().fg(DIM))));
+        }
         let sel = i == app.league_sel;
         let (mark, fg) = if i < app.won {
             ("✓", GOOD)
@@ -307,11 +321,11 @@ fn league(f: &mut Frame, app: &App, area: Rect) {
         let style = if sel { Style::default().bg(Color::Rgb(40, 60, 85)).add_modifier(Modifier::BOLD) } else { Style::default() };
         let st = challenge::by_id(c.challenge).and_then(|k| app.records.get(challenge::ALL[k].id)).map(|b| stars(b.1)).unwrap_or_default();
         let name = if i <= app.won { c.title } else { "?" };
-        lines.push(Line::from(vec![Span::styled(format!(" {mark} "), style.fg(fg)), Span::styled(format!("Night {}  {:<17}", i + 1, name), style.fg(if i <= app.won { TEXT } else { FAINT })), Span::styled(st, style.fg(AMBER))]));
+        lines.push(Line::from(vec![Span::styled(format!(" {mark} "), style.fg(fg)), Span::styled(format!("Night {:>2}  {:<18}", i + 1, name), style.fg(if i <= app.won { TEXT } else { FAINT })), Span::styled(st, style.fg(AMBER))]));
     }
     if app.won >= campaign::CHAPTERS.len() {
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(" The notebook is yours. Same time tomorrow.", Style::default().fg(GOOD))));
+        lines.push(Line::from(Span::styled(" Both seasons won. Same time tomorrow.", Style::default().fg(GOOD))));
     }
     f.render_widget(Paragraph::new(lines).block(frame_block("The league")), list);
     let i = app.league_sel;
@@ -472,14 +486,15 @@ fn challenges(f: &mut Frame, app: &App, area: Rect) {
         lines.push(Line::from(Span::styled(format!("   {}", c.tagline), Style::default().fg(DIM))));
         lines.push(Line::from(""));
     }
-    f.render_widget(Paragraph::new(lines).block(frame_block("The night league")), list);
+    let scroll = scroll_to(app.sel * 3, 3, lines.len(), list.height);
+    f.render_widget(Paragraph::new(lines).block(frame_block("The night league")).scroll((scroll, 0)), list);
     let c = &challenge::ALL[app.sel];
     let mut info = vec![Line::from(Span::styled(c.name, Style::default().fg(ICE).add_modifier(Modifier::BOLD))), Line::from(""), Line::from(c.brief), Line::from("")];
     info.push(Line::from(vec![Span::styled("Beacon   ", Style::default().fg(DIM)), Span::raw(c.beacon)]));
     info.push(Line::from(vec![Span::styled("Clock    ", Style::default().fg(DIM)), Span::raw(format!("{} s", c.limit))]));
     info.push(Line::from(vec![Span::styled("Stars    ", Style::default().fg(DIM)), Span::raw({
         let [two, three] = c.par_text();
-        format!("★ {}   ★★ {two}   ★★★ {three}", if c.goal == Goal::Battle { "win" } else { "finish" })
+        format!("★ {}   ★★ {two}   ★★★ {three}", if c.opponent.is_some() { "win" } else { "finish" })
     })]));
     match app.records.get(c.id) {
         Some((s, n, who)) => info.push(Line::from(vec![Span::styled("Best     ", Style::default().fg(DIM)), Span::styled(format!("{} in {s:.2} s by {who}", stars(n)), Style::default().fg(AMBER))])),
@@ -489,11 +504,19 @@ fn challenges(f: &mut Frame, app: &App, area: Rect) {
     keys_line(f, foot, &[("Enter", "pick and go to the bench"), ("R", "run it now"), ("Esc", "back")], None);
 }
 
+/// How far to scroll a framed list so the picked entry (its first line and
+/// how many lines it has) shows, near the middle when there is room.
+fn scroll_to(first: usize, tall: usize, lines: usize, height: u16) -> u16 {
+    let room = height.saturating_sub(2) as usize;
+    (first + tall / 2).saturating_sub(room / 2).min(lines.saturating_sub(room)) as u16
+}
+
 fn library(f: &mut Frame, app: &App, area: Rect) {
     let [main, foot] = Layout::vertical([Constraint::Min(5), Constraint::Length(1)]).areas(area);
     let [list, side] = Layout::horizontal([Constraint::Length(26), Constraint::Min(20)]).areas(main);
     let mut lines = Vec::new();
     let mut last = None;
+    let mut at = 0;
     for (i, k) in parts::ALL.iter().enumerate() {
         if last != Some(k.category()) {
             if last.is_some() {
@@ -502,10 +525,14 @@ fn library(f: &mut Frame, app: &App, area: Rect) {
             lines.push(Line::from(Span::styled(k.category().name(), Style::default().fg(cat_color(k.category())).add_modifier(Modifier::BOLD))));
             last = Some(k.category());
         }
+        if i == app.lib_sel {
+            at = lines.len();
+        }
         let style = if i == app.lib_sel { Style::default().bg(Color::Rgb(40, 60, 85)).add_modifier(Modifier::BOLD) } else { Style::default() };
         lines.push(Line::from(Span::styled(format!("  {:<18}", k.name()), style.fg(TEXT))));
     }
-    f.render_widget(Paragraph::new(lines).block(frame_block("Parts")), list);
+    let scroll = scroll_to(at, 1, lines.len(), list.height);
+    f.render_widget(Paragraph::new(lines).block(frame_block("Parts")).scroll((scroll, 0)), list);
     let k = parts::ALL[app.lib_sel];
     let [pic, text] = Layout::vertical([Constraint::Length(BOX_H as u16 + 2), Constraint::Min(4)]).areas(side.inner(ratatui::layout::Margin::new(1, 1)));
     f.render_widget(frame_block(k.name()), side);
@@ -569,24 +596,31 @@ THE HULL
   c               the chassis: the Mule, the Skiff (narrow and light: quick to turn, small to hit, short of room, slowed most by heavy kit) or the Hauler (wide and heavy: hard to shove, room to spare, carries heavy kit best, easy to hit, tight in narrow aisles). Bare, all three top out at the same speed
   x               take a piece off     Tab jump from piece to piece
   z               the plate twice as big, or all at once
-  Costs: every piece has a price, and each challenge a budget (the header shows both). Over budget, the rover does not run. The station starts with the Mule and the basics; a crate from Earth comes after each league night won, with new pieces: wheels, the Skiff, skis, armour, the Hauler and more.
+  Costs: every piece has a price, and each challenge a budget (the header shows both). Over budget, the rover does not run. The station starts with the Mule and the basics; a crate from Earth comes after each league night won, with new pieces: wheels, the Skiff, skis, armour, the Hauler, legs, studded wheels and more.
   Armour plate takes a quarter off every hit on the side it covers (two on a side, more); ballast is dead weight that makes the rover hard to shove.
-  p               paint: Space brush up and down, Enter one cell, f fill, s a scheme for the whole hull (stripes, a band, chequer, camouflage), [ ] colour, i pick the colour under the cursor, p done
-  g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn colour, Backspace rubs out, Esc done
+  p               paint: Space brush up and down, Enter one cell, f fill, s a scheme for the whole hull (stripes, a band, checker, camouflage), [ ] color, i pick the color under the cursor, p done
+  g               draw by hand: type to write names, numbers or art on the plate, Tab picks a glyph that is hard to type and Enter stamps it, PgUp PgDn color, Backspace rubs out, Esc done
   Where a sensor sits is where it looks: an eye put on the right side is a right ranger, and setting its mount on the bench moves it. While a rover's hull is made from its parts, every part places itself; once you change the hull it is yours, and each part you add asks to be placed (Enter takes the suggested spot). A part with no body stops the rover from running.
   Mouse: click a piece to pick it up, drag it, let go to put it down; right-click takes it off; in paint mode, click and drag to paint.
-  The build drives: treads, wheels, skis, track pods, walker legs, spider legs and hover skirts, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide; track pods grip nearly like treads and are a little quicker; legs never slide and step round sharply but walk slowly, spider legs slowest and grippiest of all; hover skirts are the fastest flat out but hardly grip, turn wide and drift on. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
+  The build drives: treads, wheels, studded wheels, skis, track pods, walker legs, spider legs and hover skirts, the turret, the mortar, radar dishes and bumpers weigh, and a heavy rover is slow off the mark and hard to shove. Wheels are quicker but slide on ice; skis glide far and turn wide; track pods grip nearly like treads and are a little quicker; legs never slide and step round sharply but walk slowly, spider legs slowest and grippiest of all; hover skirts are the fastest flat out but hardly grip, turn wide and drift on. Weight off the middle (◇ marks the centre of mass) pulls the rover to that side, tracks set wide turn slower, and a turret off centre kicks the rover round with every shot. Compass, gauge, gyro, eyes, whiskers, logic and decoration weigh nothing, so decorate freely. The side panel shows mass, top speed, how fast it gets going, its spin and grip as you build.
 
 THE ARENA
   Space  pause      .  one tick at a time      f  faster      -  slower
   Tab    the live bench: every wire lit with its signal as the rover runs
   z      zoom out, and round again: close up, half way, the whole arena
   r      run again                              Esc  stop and rewire
-  Before a battle or the Puck a card shows both rovers in their bodies for a second and a half; any key starts the fight.
+  Before a battle, a shoving match or a race against another rover a card shows both rovers in their bodies for a second and a half; any key starts the fight.
+
+OUT ON THE ICE
+  The second season is run outside, where the ground changes underfoot. The side panel says what the rover is on, and the hull shows how fast it goes on each.
+  Snow    speckled gray: whatever sinks in is slow. Skis and hover skirts glide over it, track pods nearly; wheels bog.
+  Glaze   dark blue with glints: meltwater frozen again. Tracks slip and slide on. Studded wheels bite, spider legs hold, hover skirts drift as they always do.
+  Rough   gray rubble: legs step over it. Everything that rolls is slowed, skis and hover skirts nearly stopped.
+  A sounder hears the ground ahead, up to 4 m in front of the nose: ease off before the glaze, or steer for the swept ice. Some races out here have another rover in them, and the first one home wins.
 
 LUA
   Any wiring compiles to Lua with L: a new rover beside the wired one, one line or two per part, that drives exactly as the wiring does. On a Lua rover's bench, e opens the script in your editor ($VISUAL or $EDITOR, else nano, vi or Notepad) and r runs it; print() shows in the live view. In the garage, l starts a rover in plain Lua.
-  Sensors: bumper(side) whisker(side, reach) ranger(side) compass("heading"|"bearing"|"distance") radar("bearing"|"distance") gauge() time(). Drive: tracks(left, right) and gyro(spin), each -1 to 1. Weapons: fire() lob(metres) loaded("pellet"|"lobber"). Helpers: on(x) bit(test) clamp(x) round(x) print(...).
+  Sensors: bumper(side) whisker(side, reach) ranger(side) compass("heading"|"bearing"|"distance") radar("bearing"|"distance") ground("any"|"snow"|"glaze"|"rough", ahead) gauge() time(). Drive: tracks(left, right) and gyro(spin), each -1 to 1. Weapons: fire() lob(meters) loaded("pellet"|"lobber"). Helpers: on(x) bit(test) clamp(x) round(x) print(...).
   b shows a Lua rover's hull too. Once it has a hull of its own, the script may use only what the hull carries: radar() wants a radar dish on it, fire() a turret, and asking for anything else stops the tick with a word on what to fit.
   Scripts get math, string, table and utf8, nothing that touches files or the system, and at most 50000 instructions a tick; a tick over budget drives nothing and the run goes on.
 
@@ -598,7 +632,7 @@ BATTLES
   Every rover starts with 100 charge. A pellet takes 5, a slush ball 15, and a rover at 0 stalls where it stands. Battle stars come from the charge you have left when you win. The radar finds the nearest rover through walls; the gauge reads your own charge.
 
 FIRST STEPS
-  Watch and learn, on the title screen, wires a rover in front of you, key by key, and runs it three times, each time cleverer: every key shown, Space to pause, the arrows to step. Then the league on the title screen is a season of seven nights, each a story and a challenge; free play opens every challenge at once. Homer waits in the garage. Run him in Ring Hall (r), watch, then try more power on the tracks, a compass in distance mode to slow for corners, or a ranger to see walls coming.
+  Watch and learn, on the title screen, wires a rover in front of you, key by key, and runs it three times, each time cleverer: every key shown, Space to pause, the arrows to step. Then the league on the title screen is two seasons of nights, each a story and a challenge; free play opens every challenge at once. Homer waits in the garage. Run him in Ring Hall (r), watch, then try more power on the tracks, a compass in distance mode to slow for corners, or a ranger to see walls coming.
 
 Rovers are plain text files in the state folder (rovers/*.rover); copy them, share them, edit them by hand."#;
 
@@ -1066,7 +1100,7 @@ fn hull_side(f: &mut Frame, app: &App, area: Rect) {
     l.push(Line::from(""));
     // how it drives, against a bare Mule
     let b = crate::chassis::Build::of(&look, d);
-    let (top, to1) = b.speed();
+    let (top, to1) = b.speed(Ground::Ice);
     let dim = Style::default().fg(DIM);
     l.push(Line::from(Span::styled("How it drives", Style::default().fg(ICE).add_modifier(Modifier::BOLD))));
     let ch = look.chassis();
@@ -1083,7 +1117,9 @@ fn hull_side(f: &mut Frame, app: &App, area: Rect) {
     l.push(Line::from(vec![Span::styled("Top speed ", dim), Span::raw(format!("{top:.1} m/s"))]));
     l.push(Line::from(vec![Span::styled("To 1 m/s  ", dim), Span::raw(if to1.is_finite() { format!("{to1:.2} s") } else { "never".to_string() })]));
     l.push(Line::from(vec![Span::styled("Spin      ", dim), Span::raw(format!("{:.0}°/s on the tracks", b.spin()))]));
-    l.push(Line::from(vec![Span::styled("Grip      ", dim), Span::raw(format!("×{:.2}", b.drag().1))]));
+    l.push(Line::from(vec![Span::styled("Grip      ", dim), Span::raw(format!("×{:.2}", b.drag(Ground::Ice).1))]));
+    let out = |g: Ground| b.speed(g).0;
+    l.push(Line::from(vec![Span::styled("Outside   ", dim), Span::raw(format!("snow {:.1}, glaze {:.1} (grip ×{:.2}), rough {:.1} m/s", out(Ground::Snow), out(Ground::Glaze), b.drag(Ground::Glaze).1, out(Ground::Rough)))]));
     let tracks = |t: Option<crate::chassis::Fitted>| t.map(|f| f.track.name).unwrap_or("none");
     l.push(Line::from(vec![Span::styled("Tracks    ", dim), Span::raw(format!("{} / {}", tracks(b.left), tracks(b.right)))]));
     let pull = b.pull(1.0, 1.0).to_degrees();
@@ -1309,7 +1345,7 @@ fn bench_side(f: &mut Frame, app: &App, area: Rect) {
 // ----------------------------------------------------------------- lua
 
 const LUA_WORDS: [&str; 22] = ["and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"];
-const LUA_API: [&str; 17] = ["bumper", "whisker", "ranger", "compass", "radar", "gauge", "time", "tracks", "gyro", "fire", "lob", "loaded", "on", "bit", "clamp", "round", "print"];
+const LUA_API: [&str; 18] = ["bumper", "whisker", "ranger", "compass", "radar", "gauge", "ground", "time", "tracks", "gyro", "fire", "lob", "loaded", "on", "bit", "clamp", "round", "print"];
 
 /// One line of Lua in colour: comments, strings, keywords, the rover's
 /// own calls and numbers.
@@ -1518,8 +1554,8 @@ fn bot_view(f: &mut Frame, app: &mut App, area: Rect) {
 
 // --------------------------------------------------------------- arena
 
-/// The arena's scale: cells per metre across and down (a tile is a
-/// metre; cells are about twice as tall as wide), Braille dots per metre.
+/// The arena's scale: cells per meter across and down (a tile is a
+/// meter; cells are about twice as tall as wide), Braille dots per meter.
 #[derive(Clone, Copy)]
 struct Scale {
     tw: i32,
@@ -1539,7 +1575,8 @@ fn arena(f: &mut Frame, app: &App, area: Rect) {
     let [main, feed, foot] = Layout::vertical([Constraint::Min(8), Constraint::Length(2), Constraint::Length(1)]).areas(area);
     let side_w = if area.width >= 90 { 28 } else { 24 };
     let [view, side] = Layout::horizontal([Constraint::Min(30), Constraint::Length(side_w)]).areas(main);
-    draw_map(f.buffer_mut(), sim, view, crate::app::ZOOMS[app.zoom]);
+    let zoom = crate::app::ZOOMS[app.zoom];
+    draw_map(f.buffer_mut(), sim, view, zoom, camera(app, sim, view, zoom));
     arena_side(f, app, sim, side);
     if app.versus > 0 {
         versus_card(f, app, sim, view);
@@ -1554,31 +1591,80 @@ fn arena(f: &mut Frame, app: &App, area: Rect) {
     keys_line(f, foot, keys, app.msg.as_ref().map(|m| m.0.as_str()));
 }
 
-fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
+/// How far your rover may stray from the middle of the view before the
+/// camera follows, as a share of the view each way: small turns and
+/// wobbles leave the world standing still.
+const SLACK: f64 = 0.09;
+
+/// Where the arena's camera was when it was last drawn.
+#[derive(Clone, Copy)]
+pub struct Camera {
+    /// The zoom and view size the place is for.
+    key: (i32, u16, u16),
+    at: (f64, f64),
+    /// How far it looks towards the other rover: 0 yours, 1 the middle.
+    share: f64,
+    tick: u32,
+}
+
+/// Where the arena's view starts, in cells and fractions of one. It rests
+/// while the rover is near the middle and follows at the edge of that; the
+/// floor is drawn at the nearest whole cell, the rovers against the exact
+/// place, so a rover the camera follows sits still on screen.
+fn camera(app: &App, sim: &Sim, view: Rect, zoom: i32) -> (f64, f64) {
+    let sc = Scale::new(zoom);
+    let (tw, th) = (sc.tw as f64, sc.th as f64);
+    let a = &sim.arena;
+    let me = &sim.rovers[0].rover;
+    let (vw, vh) = (view.width as f64, view.height as f64);
+    // on your rover; with another rover near enough to show both, towards
+    // the middle of the two, swinging over a second and a half at most
+    let was = app.camera.get();
+    let (mut fx, mut fy) = (me.x, me.y);
+    let mut share = 0.0;
+    if let Some(o) = sim.rovers.get(1).map(|e| &e.rover) {
+        let margin = 1.4;
+        let room_x = (vw / tw - margin).max(0.0);
+        let room_y = (vh / th - margin).max(0.0);
+        let fit = ((o.x - me.x).abs() / room_x).max((o.y - me.y).abs() / room_y);
+        share = if o.fell.is_some() { 0.0 } else { ((1.15 - fit) / 0.3).clamp(0.0, 1.0) };
+        if let Some(c) = was {
+            let step = sim.tick.abs_diff(c.tick) as f64 / 90.0;
+            share = share.clamp(c.share - step, c.share + step);
+        }
+        fx += (o.x - me.x) / 2.0 * share;
+        fy += (o.y - me.y) / 2.0 * share;
+    }
+    let key = (zoom, view.width, view.height);
+    let last = was.filter(|c| c.key == key).map(|c| c.at);
+    let follow = |last: Option<f64>, focus: f64, view: f64, map: f64| -> f64 {
+        if map <= view {
+            return -((view - map) / 2.0).floor();
+        }
+        let centred = focus - (view / 2.0).floor();
+        let slack = (view * SLACK).floor();
+        last.map_or(centred, |l| l.clamp(centred - slack, centred + slack)).clamp(0.0, map - view)
+    };
+    let at = (follow(last.map(|l| l.0), fx * tw, vw, a.w as f64 * tw), follow(last.map(|l| l.1), fy * th, vh, a.h as f64 * th));
+    app.camera.set(Some(Camera { key, at, share, tick: sim.tick }));
+    at
+}
+
+/// A place in the arena moved by what the floor's whole cells leave over,
+/// on a fine grid so a rover standing still on screen never flickers.
+fn against(pos: f64, cam: f64, scale: i32) -> f64 {
+    let cells = pos * scale as f64 - (cam - cam.round());
+    ((cells * 64.0).round() / 64.0 + 0.004) / scale as f64
+}
+
+fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32, cam: (f64, f64)) {
+    let (ox, oy) = (cam.0.round() as i32, cam.1.round() as i32);
     let sc = Scale::new(zoom);
     let (tw, th, dpm) = (sc.tw, sc.th, sc.dpm);
     let a = &sim.arena;
     let me = &sim.rovers[0].rover;
     let (mw, mh) = (a.w * tw, a.h * th);
     let (vw, vh) = (view.width as i32, view.height as i32);
-    // camera in cells: on the rover, inside the map
-    let cam = |pos: f64, scale: i32, view: i32, map: i32| -> i32 {
-        if map <= view { -(view - map) / 2 } else { ((pos * scale as f64) as i32 - view / 2).clamp(0, map - view) }
-    };
-    // on your rover; with another rover near enough to show both, towards
-    // the middle of the two, blending so the view never jumps
-    let (mut fx, mut fy) = (me.x, me.y);
-    if let Some(o) = sim.rovers.get(1).map(|e| &e.rover).filter(|o| o.fell.is_none()) {
-        let margin = 1.4;
-        let room_x = (vw as f64 / tw as f64 - margin).max(0.0);
-        let room_y = (vh as f64 / th as f64 - margin).max(0.0);
-        let fit = ((o.x - me.x).abs() / room_x).max((o.y - me.y).abs() / room_y);
-        let w = ((1.15 - fit) / 0.3).clamp(0.0, 1.0);
-        fx += (o.x - me.x) / 2.0 * w;
-        fy += (o.y - me.y) / 2.0 * w;
-    }
-    let ox = cam(fx, tw, vw, mw);
-    let oy = cam(fy, th, vh, mh);
     let ring = a.ring;
     for sy in 0..vh {
         for sx in 0..vw {
@@ -1613,7 +1699,8 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
             if a.solid(tx, ty) {
                 // walls: lit edge where they face open floor
                 let open_below = !a.solid(tx, ty + 1) && cy % th == th - 1;
-                cell.set_char(if open_below { '▄' } else { ' ' }).set_fg(WALL_EDGE).set_bg(WALL);
+                let (wall, edge) = if sim.ch.outside { (RIDGE, RIDGE_EDGE) } else { (WALL, WALL_EDGE) };
+                cell.set_char(if open_below { '▄' } else { ' ' }).set_fg(edge).set_bg(wall);
                 continue;
             }
             let i = (ty * a.w + tx) as usize;
@@ -1624,7 +1711,8 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
                 cell.set_char(if (cx + cy * 3) % 7 == 0 { '~' } else { ' ' }).set_fg(Color::Rgb(40, 60, 85)).set_bg(SLUSH);
                 continue;
             }
-            if a.cp[i] > 0 {
+            // outside, a passed checkpoint is just ground again
+            if a.cp[i] > 0 && !(sim.ch.outside && (a.cp[i] as usize) <= me.next_cp) {
                 let k = a.cp[i] as usize;
                 let next = me.next_cp + 1;
                 let (ch, col) = if k == next {
@@ -1635,6 +1723,9 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
                     ('·', DIM)
                 };
                 cell.set_char(ch).set_fg(col);
+                if sim.ch.outside {
+                    cell.set_bg(if a.ground[i] == Ground::Glaze { GLAZE } else { OPEN_ICE });
+                }
                 // the checkpoint number in its middle tile
                 if k >= next && cx % tw == tw / 4 && cy % th == th / 4 {
                     let cen = a.cp_centres[k - 1];
@@ -1648,13 +1739,38 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
                 cell.set_char('░').set_fg(GOOD);
                 continue;
             }
+            // the ground outside: speckled drifts, glints on glaze, rubble
+            let grain = (cx.wrapping_mul(73) ^ cy.wrapping_mul(151)).wrapping_mul(37).rem_euclid(101);
+            // looked up a little to one side, cell by cell, so the edges
+            // of a drift are ragged and not steps
+            let off = |k: i32| ((grain * k).rem_euclid(97) as f64 / 97.0 - 0.5) * 0.7;
+            let (nx, ny) = (wx + off(31), wy + off(57));
+            let near = if a.solid(nx.floor() as i32, ny.floor() as i32) { a.ground[i] } else { a.ground_at(nx, ny) };
+            match near {
+                Ground::Ice => {}
+                Ground::Snow => {
+                    cell.set_char(if grain < 14 { '·' } else if grain < 20 { '∙' } else { ' ' }).set_fg(Color::Rgb(135, 150, 170)).set_bg(Color::Rgb(44, 52, 66));
+                    continue;
+                }
+                Ground::Glaze => {
+                    let glint = (cx + cy * 2).rem_euclid(19) == 0 && grain < 60;
+                    cell.set_char(if glint { '╱' } else { ' ' }).set_fg(Color::Rgb(70, 135, 165)).set_bg(GLAZE);
+                    continue;
+                }
+                Ground::Rough => {
+                    cell.set_char(if grain < 22 { '▴' } else if grain < 36 { '^' } else { ' ' }).set_fg(Color::Rgb(125, 120, 115)).set_bg(Color::Rgb(30, 29, 31));
+                    continue;
+                }
+            }
             // a faint mark at each tile corner, so the floor shows movement
             let corner = zoom > 1 && cx % tw == 0 && cy % th == 0;
-            cell.set_char(if corner { '·' } else { ' ' }).set_fg(FAINT).set_bg(Color::Reset);
+            cell.set_char(if corner { '·' } else { ' ' }).set_fg(FAINT).set_bg(if sim.ch.outside { OPEN_ICE } else { Color::Reset });
         }
     }
     let mut dots = Dots::new(view);
     let to_dot = |x: f64, y: f64| (x * dpm - (ox * 2) as f64, y * dpm - (oy * 4) as f64);
+    // the same for what moves with the rovers
+    let moving = |x: f64, y: f64| to_dot(against(x, cam.0, tw), against(y, cam.1, th));
     // the ring's edge
     if let Some((rx, ry, rr)) = ring {
         let n = 240;
@@ -1676,8 +1792,8 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
     }
     // sensor beams
     for b in &sim.beams {
-        let (x0, y0) = to_dot(b.x0, b.y0);
-        let (x1, y1) = to_dot(b.x1, b.y1);
+        let (x0, y0) = moving(b.x0, b.y0);
+        let (x1, y1) = moving(b.x1, b.y1);
         dots.line(x0, y0, x1, y1, Color::Rgb(150, 120, 60), 2);
     }
     dots.render(buf);
@@ -1686,20 +1802,22 @@ fn draw_map(buf: &mut Buffer, sim: &Sim, view: Rect, zoom: i32) {
         if e.rover.fell.is_some_and(|t| sim.tick > t + 30) {
             continue;
         }
-        draw_rover(buf, view, sc, (ox, oy), RoverLook { sketch: &e.sketch, design: &e.design, brain: Some(&e.brain), team: n, tick: sim.tick }, &e.rover);
+        let mut r = e.rover.clone();
+        (r.x, r.y) = (against(r.x, cam.0, tw), against(r.y, cam.1, th));
+        draw_rover(buf, view, sc, (ox, oy), RoverLook { sketch: &e.sketch, design: &e.design, brain: Some(&e.brain), team: n, tick: sim.tick }, &r);
     }
     let mut dots = Dots::new(view);
     // pellets, with a short tail
     for p in &sim.pellets {
-        let (x, y) = to_dot(p.x, p.y);
-        let (tx, ty) = to_dot(p.x - p.vx * 0.05, p.y - p.vy * 0.05);
+        let (x, y) = moving(p.x, p.y);
+        let (tx, ty) = moving(p.x - p.vx * 0.05, p.y - p.vy * 0.05);
         dots.line(tx, ty, x, y, if p.owner == 0 { Color::Rgb(200, 245, 255) } else { Color::Rgb(255, 200, 170) }, 1);
     }
     // lobs: a shadow on the ground and the ball above it, highest midway
     for l in &sim.lobs {
         let t = l.t as f64 / l.flight as f64;
         let (gx, gy) = (l.x0 + (l.x1 - l.x0) * t, l.y0 + (l.y1 - l.y0) * t);
-        let (sx, sy) = to_dot(gx, gy);
+        let (sx, sy) = moving(gx, gy);
         dots.set(sx as i32, sy as i32, DIM);
         let lift = 4.0 * t * (1.0 - t) * 14.0 * zoom as f64;
         let (bx, by) = (sx as i32, (sy - lift) as i32);
@@ -1804,7 +1922,7 @@ fn draw_rover(buf: &mut Buffer, view: Rect, sc: Scale, (ox, oy): (i32, i32), loo
     };
     let dull = |c: (u8, u8, u8)| if stalled { ((c.0 as u16 / 3 + 25) as u8, (c.1 as u16 / 3 + 28) as u8, (c.2 as u16 / 3 + 32) as u8) } else { c };
     let (s, c) = (geom::sin(r.h), geom::cos(r.h));
-    // world offset from the rover to its own metres, and back
+    // world offset from the rover to its own meters, and back
     let to_local = |dx: f64, dy: f64| (dx * c + dy * s, dx * s - dy * c);
     let to_world = |lx: f64, ly: f64| (r.x + lx * c + ly * s, r.y + lx * s - ly * c);
     let (tw, th) = (sc.tw as f64, sc.th as f64);
@@ -2077,11 +2195,17 @@ fn arena_side(f: &mut Frame, app: &App, sim: &Sim, area: Rect) {
     let tcol = if sim.secs() > ch.limit - 10.0 { BAD } else { TEXT };
     l.push(Line::from(vec![Span::styled("Clock  ", Style::default().fg(DIM)), Span::styled(format!("{:5.1} / {} s", sim.secs(), ch.limit), Style::default().fg(tcol))]));
     match ch.goal {
-        Goal::Race => l.push(Line::from(vec![Span::styled("Passed ", Style::default().fg(DIM)), Span::raw(format!("{} of {} checkpoints", r.next_cp, sim.arena.cp_centres.len()))])),
+        Goal::Race => {
+            let n = sim.arena.cp_centres.len();
+            l.push(Line::from(vec![Span::styled("Passed ", Style::default().fg(DIM)), Span::raw(format!("{} of {n} checkpoints", r.next_cp))]));
+            if let Some(o) = sim.rovers.get(1) {
+                l.push(Line::from(vec![Span::styled("       ", Style::default().fg(DIM)), Span::styled(format!("{} {} of {n}", o.design.name, o.rover.next_cp), Style::default().fg(THEM))]));
+            }
+        }
         Goal::Maze => {
             let (bx, by) = sim.beacon(0);
             let dist = ((bx - r.x).powi(2) + (by - r.y).powi(2)).sqrt();
-            l.push(Line::from(vec![Span::styled("Hatch  ", Style::default().fg(DIM)), Span::raw(format!("{dist:.1} m away"))]));
+            l.push(Line::from(vec![Span::styled(if ch.outside { "Relay  " } else { "Hatch  " }, Style::default().fg(DIM)), Span::raw(format!("{dist:.1} m away"))]));
         }
         Goal::Sumo => {
             let (cx, cy, rr) = sim.arena.ring.unwrap_or((0.0, 0.0, 1.0));
@@ -2122,6 +2246,9 @@ fn arena_side(f: &mut Frame, app: &App, sim: &Sim, area: Rect) {
     l.push(Line::from(Span::styled(e.design.name.clone(), Style::default().fg(ME).add_modifier(Modifier::BOLD))));
     l.push(Line::from(vec![Span::styled("Speed  ", Style::default().fg(DIM)), Span::raw(format!("{:.1} m/s", r.speed()))]));
     l.push(Line::from(vec![Span::styled("Facing ", Style::default().fg(DIM)), Span::raw(format!("{:.0}°", r.heading_deg()))]));
+    if ch.outside {
+        l.push(Line::from(vec![Span::styled("On     ", Style::default().fg(DIM)), Span::raw(sim.arena.ground_at(r.x, r.y).name())]));
+    }
     if let Some(b) = &e.bot {
         l.push(Line::from(""));
         match &b.dead {
@@ -2150,6 +2277,9 @@ fn arena_side(f: &mut Frame, app: &App, sim: &Sim, area: Rect) {
         for (i, p) in sensors.iter().take(6) {
             let what = match p.kind {
                 Kind::Compass => parts::COMPASS_MODES[p.mode].to_string(),
+                Kind::Sounder => parts::SOUNDER_MODES[p.mode].to_string(),
+                Kind::Radar => parts::RADAR_MODES[p.mode].to_string(),
+                Kind::Gauge => "charge".to_string(),
                 _ => p.mount.name().to_string(),
             };
             let v = e.brain.out[*i];
@@ -2360,6 +2490,122 @@ mod tests {
                 }
             }
             app.stop();
+        }
+    }
+
+    /// How much the arena shakes: how often the camera moves, and how
+    /// often the player's rover snaps on screen (more than half a cell in
+    /// a frame) while driving at under half a cell a frame. cargo test
+    /// --release shake_table -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn shake_table() {
+        for (rover, ch) in [(crate::design::COMET, "ring-hall"), (crate::design::COMET, "mirror"), (crate::design::COMET, "long-way-home"), (crate::design::SLEET, "dish-farm"), (crate::design::SLEET, "dome"), (crate::design::COMET, "plug")] {
+            for z in 0..crate::app::ZOOMS.len() {
+                let mut app = App::new(false);
+                app.design = crate::design::Design::from_text(rover).unwrap();
+                app.ch = challenge::by_id(ch).unwrap();
+                app.screen = Screen::Bench;
+                app.run();
+                app.versus = 0;
+                app.zoom = z;
+                let zoom = crate::app::ZOOMS[z];
+                let (tw, th) = ((4 * zoom) as f64, (2 * zoom) as f64);
+                let view = Rect::new(0, 0, 92, 33);
+                let (mut frames, mut moves, mut snaps, mut old_snaps, mut old_moves) = (0, 0, 0, 0, 0);
+                // floor camera, rover on screen, the same before this fix
+                type Seen = ((f64, f64), (f64, f64), (f64, f64), (f64, f64));
+                let mut last: Option<Seen> = None;
+                while app.result.is_none() && frames < 2400 {
+                    app.tick();
+                    let sim = app.sim.as_ref().unwrap();
+                    let c = camera(&app, sim, view, zoom);
+                    let r = &sim.rovers[0].rover;
+                    let floor = (c.0.round(), c.1.round());
+                    let on = (against(r.x, c.0, 4 * zoom) * tw - floor.0, against(r.y, c.1, 2 * zoom) * th - floor.1);
+                    // following exactly, in whole cells, as it was
+                    let whole = |p: f64, v: f64, m: f64| if m <= v { 0.0 } else { (p.floor() - (v / 2.0).floor()).clamp(0.0, m - v) };
+                    let was = (whole(r.x * tw, 92.0, sim.arena.w as f64 * tw), whole(r.y * th, 33.0, sim.arena.h as f64 * th));
+                    let was_on = (r.x * tw - was.0, r.y * th - was.1);
+                    if let Some((lf, lo, lw, lwo)) = last {
+                        let snap = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() > 0.5 || (a.1 - b.1).abs() > 0.5;
+                        moves += (lf != floor) as i32;
+                        old_moves += (lw != was) as i32;
+                        let slow = r.vx.abs() * tw / 60.0 < 0.5 && r.vy.abs() * th / 60.0 < 0.5;
+                        snaps += (slow && snap(on, lo)) as i32;
+                        old_snaps += (slow && snap(was_on, lwo)) as i32;
+                    }
+                    last = Some((floor, on, was, was_on));
+                    frames += 1;
+                }
+                let pc = |n: i32| n as f64 * 100.0 / frames as f64;
+                println!("shake {ch:<14} z{zoom}: camera moves {:>4.1}% of frames (following exactly {:>4.1}%), rover snaps {snaps:>3} times ({old_snaps:>3})", pc(moves), pc(old_moves));
+            }
+        }
+    }
+
+    #[test]
+    fn a_followed_rover_sits_still_on_screen() {
+        let mut app = App::new(false);
+        app.design = crate::design::Design::from_text(crate::design::COMET).unwrap();
+        app.ch = challenge::by_id("ring-hall").unwrap();
+        app.screen = Screen::Bench;
+        app.run();
+        let view = Rect::new(0, 0, 60, 24);
+        let mut seen = std::collections::HashSet::new();
+        for t in 0..420 {
+            app.tick();
+            let sim = app.sim.as_ref().unwrap();
+            let c = camera(&app, sim, view, 4);
+            // once it is following along the first straight
+            if t >= 300 {
+                let r = &sim.rovers[0].rover;
+                assert!(r.vx > 1.0 && c.0 > 0.0);
+                seen.insert((((against(r.x, c.0, 16)) * 16.0 - c.0.round()) * 64.0).round() as i64);
+            }
+        }
+        assert_eq!(seen.len(), 1, "{seen:?}");
+    }
+
+    /// Every course outside, the league list and the longer lists.
+    #[test]
+    #[ignore]
+    fn outside_snapshots() {
+        let Ok(dir) = std::env::var("ICEWIRE_SNAP") else { return };
+        let mut app = App::new(false);
+        for ch in ["landing-field", "mirror", "ridge", "plug", "dish-farm", "long-way-home"] {
+            app.design = crate::design::Design::from_text(if ch == "dish-farm" { crate::design::SLEET } else { crate::design::COMET }).unwrap();
+            app.ch = challenge::by_id(ch).unwrap();
+            app.screen = Screen::Bench;
+            app.run();
+            if app.versus > 0 {
+                app.versus = 40;
+                std::fs::write(format!("{dir}/{ch}-versus.ansi"), screen_ansi(&mut app, 120, 36)).unwrap();
+                app.versus = 0;
+            }
+            for _ in 0..240 {
+                app.tick();
+            }
+            for z in 0..crate::app::ZOOMS.len() {
+                app.zoom = z;
+                std::fs::write(format!("{dir}/{ch}-z{}.ansi", crate::app::ZOOMS[z]), screen_ansi(&mut app, 120, 36)).unwrap();
+            }
+            app.zoom = 0;
+            for _ in 0..1500 {
+                app.tick();
+            }
+            std::fs::write(format!("{dir}/{ch}-late.ansi"), screen_ansi(&mut app, 180, 60)).unwrap();
+            app.stop();
+        }
+        app.won = 9;
+        app.league_sel = 8;
+        app.sel = 12;
+        app.lib_sel = 20;
+        app.chapter = Some(12);
+        for (s, name) in [(Screen::League, "league"), (Screen::Challenges, "challenges"), (Screen::Library, "library"), (Screen::Story, "story")] {
+            app.screen = s;
+            app.sel = 12;
+            std::fs::write(format!("{dir}/{name}.ansi"), screen_ansi(&mut app, 80, 24)).unwrap();
         }
     }
 

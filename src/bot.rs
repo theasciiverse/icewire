@@ -343,6 +343,8 @@ pub fn readings(sim: &mut Sim, i: usize) -> String {
     s.push_str(&format!("compass heading {} bearing {} distance {}\n", r(sim, Kind::Compass, 0), r(sim, Kind::Compass, 1), r(sim, Kind::Compass, 2)));
     s.push_str(&format!("radar bearing {} distance {}\n", r(sim, Kind::Radar, 0), r(sim, Kind::Radar, 1)));
     s.push_str(&format!("charge {}\n", r(sim, Kind::Gauge, 0)));
+    let at = |m: f64| sim.ground_ahead(i, m).name();
+    s.push_str(&format!("ground 0 {} 1 {} 2 {}\n", at(0.0), at(1.0), at(2.0)));
     s.push_str(&format!("loaded pellet {} lobber {}\n", r(sim, Kind::PelletGun, 0), r(sim, Kind::Lobber, 0)));
     s.push_str(&format!("speed {}\nend\n", n(sim.rovers[i].rover.speed())));
     s

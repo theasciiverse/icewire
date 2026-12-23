@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn every_built_in_rover_arranges_cleanly() {
-        for src in [design::STARTER, design::TUMBLER, design::COMET, design::SPROCKET, design::KETTLE, design::NIGHTJAR, design::SLEET] {
+        for src in [design::STARTER, design::TUMBLER, design::COMET, design::SPROCKET, design::KETTLE, design::NIGHTJAR, design::SLEET, design::BLIXT, design::WALRUS, design::ECHO, design::MARMANDE] {
             check(src);
         }
     }

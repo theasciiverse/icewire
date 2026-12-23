@@ -24,7 +24,7 @@ pub struct Chassis {
     pub at: (i32, i32),
     /// Where its left and right tracks sit (top left).
     pub tracks: [(i32, i32); 2],
-    /// The disc it collides as, metres.
+    /// The disc it collides as, meters.
     pub radius: f64,
     /// The frame's own mass and turning inertia.
     pub mass: f64,
@@ -46,14 +46,14 @@ pub static CHASSIS_KINDS: [Chassis; 3] = [
 /// 12 and 13. The treads span columns 3 to 35 and rows 5 to 20.
 pub const MID_X: f64 = 19.5;
 pub const MID_Y: f64 = 13.0;
-/// Metres per cell across and per row down: 33 cells and 16 rows are the
+/// Meters per cell across and per row down: 33 cells and 16 rows are the
 /// Mule's 0.7 m, so a cell is about half as wide as it is tall, as on
 /// screen.
 pub const CELL_M: f64 = 0.7 / 33.0;
 pub const ROW_M: f64 = 0.7 / 16.0;
 
 /// A plate position (in cells, fractions allowed) in the rover's own
-/// metres: x to its right, y forward.
+/// meters: x to its right, y forward.
 pub fn to_local(x: f64, y: f64) -> (f64, f64) {
     ((x - MID_X) * CELL_M, (MID_Y - y) * ROW_M)
 }
@@ -360,6 +360,19 @@ pub static LIBRARY: &[Piece] = &[
         arena: Arena::Panel,
     },
     Piece {
+        key: "studs",
+        name: "Studded wheels",
+        body_of: &[Kind::TrackLeft, Kind::TrackRight],
+        ink: Ink::Tread,
+        accent: Some(("▓", Ink::Wheel)),
+        stamps: &[&[
+            "╭┴─┴╮", "┤▓▓▓├", "┤▓▓▓├", "┤▓▓▓├", "╰┬┬┬╯", "..│..", "╭┴┴┴╮", "┤▓▓▓├", "┤▓▓▓├", "╰┬┬┬╯", "..│..", "╭┴┴┴╮", "┤▓▓▓├", "┤▓▓▓├",
+            "┤▓▓▓├", "╰┬─┬╯",
+        ]],
+        base: false,
+        arena: Arena::Panel,
+    },
+    Piece {
         key: "skis",
         name: "Skis",
         body_of: &[Kind::TrackLeft, Kind::TrackRight],
@@ -589,6 +602,16 @@ pub static LIBRARY: &[Piece] = &[
         ink: Ink::Sensor,
         accent: None,
         stamps: &[&["┌─┐", "│▮│", "└─┘"]],
+        base: false,
+        arena: Arena::Nothing,
+    },
+    Piece {
+        key: "sounder",
+        name: "Sounder",
+        body_of: &[Kind::Sounder],
+        ink: Ink::Sensor,
+        accent: None,
+        stamps: &[&["╭─╮", "│≈│", "╰─╯"]],
         base: false,
         arena: Arena::Nothing,
     },
@@ -1114,7 +1137,8 @@ impl Hull {
             Kind::Compass => 6,
             Kind::Gauge => 7,
             Kind::Gyro => 8,
-            _ => 9,
+            Kind::Sounder => 9,
+            _ => 10,
         });
         for part in order {
             if let Some(p) = h.suggest(part.kind, part.mount, Some(part.id)) {
@@ -1360,6 +1384,7 @@ pub fn piece_for(kind: Kind, mount: Mount) -> Option<&'static str> {
         Kind::Radar => "radar",
         Kind::Compass => "compass",
         Kind::Gauge => "gauge",
+        Kind::Sounder => "sounder",
         Kind::Gyro => "gyro",
         Kind::TrackLeft | Kind::TrackRight => "tread",
         _ => return None,
@@ -1447,6 +1472,7 @@ fn spots(key: &str, face: Face, c: &Chassis) -> Vec<(i32, i32)> {
         ("radar", _) => vec![(x0 + 2, y1 - 5), (x1 - 6, y1 - 5)],
         ("compass", _) => vec![(x1 - 5, y1 - 5), (x0 + 3, y1 - 5)],
         ("gauge", _) => vec![(x0 + 3, y0 + 4), (x1 - 5, y0 + 4)],
+        ("sounder", _) => vec![(x0 + 7, y1 - 4), (x1 - 9, y1 - 4), (x0 + 7, y0 + 5), (x1 - 9, y0 + 5), (x0 + 3, y1 - 3), (x1 - 5, y1 - 3)],
         ("gyro", _) => vec![(x1 - 5, y0 + 5), (x0 + 3, y0 + 5)],
         _ => Vec::new(),
     }
@@ -1482,7 +1508,7 @@ pub fn ansi(h: &Hull) -> String {
 }
 
 /// The small arena version of a hull, made once per run: paint per plate
-/// cell, lines and glyphs in the rover's own metres (x right, y forward).
+/// cell, lines and glyphs in the rover's own meters (x right, y forward).
 /// The feet count `Sketch::tracks` gives a hover skirt: no feet, no
 /// wheels, a ripple round its edge instead.
 pub const HOVER: u8 = u8::MAX;
@@ -1493,12 +1519,12 @@ pub struct Sketch {
     pub lines: Vec<SketchLine>,
     /// Key pieces: where, the glyph, its ink, and the part it is the body of.
     pub glyphs: Vec<(f64, f64, char, Ink, Option<u32>)>,
-    /// Each track's rectangle in the rover's metres (left, front, right,
+    /// Each track's rectangle in the rover's meters (left, front, right,
     /// back), whether it drives on the left, and how many feet it walks on
     /// (0 for treads, wheels, pods and skis, which roll; `HOVER` for a
     /// hover skirt, which floats).
     pub tracks: Vec<([f64; 4], bool, u8)>,
-    /// How far from the middle anything reaches, in metres.
+    /// How far from the middle anything reaches, in meters.
     pub reach: f64,
 }
 
@@ -1622,7 +1648,7 @@ impl Sketch {
         Sketch { paint, lines, glyphs, tracks, reach: reach + 0.05 }
     }
 
-    /// The paint at a point in the rover's own metres.
+    /// The paint at a point in the rover's own meters.
     pub fn paint_at(&self, lx: f64, ly: f64) -> Option<(u8, u8, u8)> {
         let x = (MID_X + lx / CELL_M).floor() as i32;
         let y = (MID_Y - ly / ROW_M).floor() as i32;
@@ -1818,7 +1844,7 @@ mod tests {
     use crate::design::{self, Design};
 
     fn builtins() -> Vec<Design> {
-        [design::STARTER, design::TUMBLER, design::SPROCKET, design::KETTLE, design::NIGHTJAR, design::SLEET, design::COMET]
+        [design::STARTER, design::TUMBLER, design::SPROCKET, design::KETTLE, design::NIGHTJAR, design::SLEET, design::COMET, design::BLIXT, design::WALRUS, design::ECHO, design::MARMANDE]
             .into_iter()
             .map(|s| Design::from_text(s).unwrap())
             .collect()

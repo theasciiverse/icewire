@@ -9,6 +9,7 @@ pub enum Kind {
     Compass,
     Radar,
     Gauge,
+    Sounder,
     And,
     Or,
     Not,
@@ -85,14 +86,17 @@ impl Mount {
 pub const COMPASS_MODES: [&str; 3] = ["heading", "bearing", "distance"];
 pub const COMPARE_MODES: [&str; 3] = [">", "<", "="];
 pub const RADAR_MODES: [&str; 2] = ["bearing", "distance"];
+/// What the sounder listens for: any ground but plain ice, or one kind.
+pub const SOUNDER_MODES: [&str; 4] = ["any", "snow", "glaze", "rough"];
 
-pub const ALL: [Kind; 20] = [
+pub const ALL: [Kind; 21] = [
     Kind::Bumper,
     Kind::Whisker,
     Kind::Ranger,
     Kind::Compass,
     Kind::Radar,
     Kind::Gauge,
+    Kind::Sounder,
     Kind::And,
     Kind::Or,
     Kind::Not,
@@ -113,7 +117,7 @@ pub const ALL: [Kind; 20] = [
 pub const BOX_W: i32 = 13;
 pub const BOX_H: i32 = 4;
 
-/// The longest a ranger can see, in metres.
+/// The longest a ranger can see, in meters.
 pub const RANGER_MAX: f64 = 8.0;
 
 /// One adjustable value: label, unit, default, smallest, largest, step.
@@ -135,6 +139,7 @@ impl Kind {
             Kind::Compass => "Compass",
             Kind::Radar => "Radar",
             Kind::Gauge => "Gauge",
+            Kind::Sounder => "Sounder",
             Kind::And => "AND",
             Kind::Or => "OR",
             Kind::Not => "NOT",
@@ -161,6 +166,7 @@ impl Kind {
             Kind::Compass => "compass",
             Kind::Radar => "radar",
             Kind::Gauge => "gauge",
+            Kind::Sounder => "sounder",
             Kind::And => "and",
             Kind::Or => "or",
             Kind::Not => "not",
@@ -184,7 +190,7 @@ impl Kind {
 
     pub fn category(self) -> Category {
         match self {
-            Kind::Bumper | Kind::Whisker | Kind::Ranger | Kind::Compass | Kind::Radar | Kind::Gauge => Category::Sensor,
+            Kind::Bumper | Kind::Whisker | Kind::Ranger | Kind::Compass | Kind::Radar | Kind::Gauge | Kind::Sounder => Category::Sensor,
             Kind::PelletGun | Kind::Lobber => Category::Weapon,
             Kind::TrackLeft | Kind::TrackRight | Kind::Gyro => Category::Drive,
             _ => Category::Logic,
@@ -228,6 +234,7 @@ impl Kind {
             Kind::Compass => &COMPASS_MODES,
             Kind::Compare => &COMPARE_MODES,
             Kind::Radar => &RADAR_MODES,
+            Kind::Sounder => &SOUNDER_MODES,
             _ => &[],
         }
     }
@@ -236,6 +243,7 @@ impl Kind {
         let v = |label, unit, default, min, max, step| Some(Value { label, unit, default, min, max, step });
         match self {
             Kind::Whisker => v("reach", "m", 1.0, 0.1, 4.0, 0.1),
+            Kind::Sounder => v("ahead", "m", 1.0, 0.0, SOUNDER_MAX, 0.5),
             Kind::Compare => v("b", "", 0.0, -999.0, 999.0, 0.5),
             Kind::Timer => v("hold", "s", 0.5, 0.1, 30.0, 0.1),
             Kind::Number => v("value", "", 1.0, -999.0, 999.0, 1.0),
@@ -258,10 +266,11 @@ impl Kind {
         match self {
             Kind::Bumper => "1 while the rover touches something",
             Kind::Whisker => "1 when anything is within reach",
-            Kind::Ranger => "metres to the nearest thing ahead",
+            Kind::Ranger => "meters to the nearest thing ahead",
             Kind::Compass => "heading, or bearing and distance to the beacon",
             Kind::Radar => "bearing or distance to the nearest rover",
             Kind::Gauge => "the rover's own charge, 0 to 100",
+            Kind::Sounder => "1 when the ground ahead is snow, glaze or rough",
             Kind::And => "on when a and b are both on",
             Kind::Or => "on when a or b is on",
             Kind::Not => "1 when its input is off",
@@ -286,13 +295,13 @@ impl Kind {
                 "A sprung steel ring round the hull with a contact in each quarter. Gives 1 for as long as that quarter of the rover is pressed against a wall or another rover, 0 otherwise. Mount it on one side, or on all of them at once."
             }
             Kind::Whisker => {
-                "Three fine sensing hairs fanned across a quarter of the view. Gives 1 when a wall, a rover or the edge of the ice is within its reach, so the rover can turn before it touches. Set the reach in metres."
+                "Three fine sensing hairs fanned across a quarter of the view. Gives 1 when a wall, a rover or the edge of the ice is within its reach, so the rover can turn before it touches. Set the reach in meters."
             }
             Kind::Ranger => {
-                "A thin light beam straight out from its mount. Gives the distance in metres to the first wall, rover or edge it meets, up to 8. Wire it to a compare to ask how close is too close."
+                "A thin light beam straight out from its mount. Gives the distance in meters to the first wall, rover or edge it meets, up to 8. Wire it to a compare to ask how close is too close."
             }
             Kind::Compass => {
-                "Knows where the rover points and where the challenge's beacon is: the next checkpoint in a race, the hatch in the Cold Stores, the other rover in the Puck. Heading gives 0 to 360 degrees, 0 up the map. Bearing gives -180 to 180: how far the beacon is to the right of the nose. Distance gives metres to the beacon."
+                "Knows where the rover points and where the challenge's beacon is: the next checkpoint in a race, the hatch in the Cold Stores, the other rover in the Puck. Heading gives 0 to 360 degrees, 0 up the map. Bearing gives -180 to 180: how far the beacon is to the right of the nose. Distance gives meters to the beacon."
             }
             Kind::And => "On when both inputs are on (anything but 0), else 0. It passes b along: with 1s in, 1 comes out, and with a 1 in a and 0.4 in b, 0.4 comes out. So an AND is also a gate that lets a number through only while a is on.",
             Kind::Or => "On when either input is on, else 0. It gives a when a is on, else b: with 1s and 0s that is plain OR, and with a 1 from a test in a and 0.4 in b, it picks full power or 0.4.",
@@ -304,10 +313,13 @@ impl Kind {
                 "When its input turns on, gives 1 for the hold time, then 0 until the input turns on again. Good for backing away from a wall for half a second."
             }
             Kind::Radar => {
-                "A spinning dish on the roof that finds the nearest other rover, through walls and all. Bearing gives -180 to 180: how far that rover is to the right of the nose. Distance gives metres to it, or 99 when there is nobody else about."
+                "A spinning dish on the roof that finds the nearest other rover, through walls and all. Bearing gives -180 to 180: how far that rover is to the right of the nose. Distance gives meters to it, or 99 when there is nobody else about."
             }
             Kind::Gauge => {
                 "Reads the rover's own charge, 100 when it starts. In a battle every hit drains some, and at 0 the rover stalls where it stands. Wire it to a compare to know when to back away."
+            }
+            Kind::Sounder => {
+                "Taps the ice ahead and listens to what comes back. Gives 1 when the ground that far in front of the nose is what it listens for: any ground but plain ice, or only snow, glaze or rough. At 0 meters it reads the ground right under the nose. Set it further out to have time to slow down before the glaze."
             }
             Kind::Counter => {
                 "Counts up by one each time in turns on, and goes back to 0 whenever reset is on. Count bumps, count laps, or wire it to a compare to do something on the third time."
@@ -316,10 +328,10 @@ impl Kind {
                 "While store is on, it takes whatever number comes into data and gives it out; when store goes off it keeps giving that number until told otherwise. Remember the bearing of the last thing you saw."
             }
             Kind::PelletGun => {
-                "Fires a frozen pellet straight off the nose whenever fire is on and it has reloaded, twice a second. Pellets fly 7 metres a second for up to 8 metres, stop at walls, and knock 8 off the charge of any rover they hit. Its output is 1 while it is loaded."
+                "Fires a frozen pellet straight off the nose whenever fire is on and it has reloaded, twice a second. Pellets fly 7 meters a second for up to 8 meters, stop at walls, and knock 5 off the charge of any rover they hit. Its output is 1 while it is loaded."
             }
             Kind::Lobber => {
-                "Throws a ball of slush high over walls to land at a set range ahead, between 1.5 and 8 metres; wire a distance into range to aim it. It splashes everything within a metre of where it lands for 20 charge, and needs two seconds to reload. Its output is 1 while it is loaded."
+                "Throws a ball of slush high over walls to land at a set range ahead, between 1.5 and 8 meters; wire a distance into range to aim it. It splashes everything within a meter of where it lands for 15 charge, and needs two seconds to reload. Its output is 1 while it is loaded."
             }
             Kind::Toggle => "Starts at 0 and flips between 0 and 1 every time its input turns on. A one-bit memory.",
             Kind::Number => "Gives its value, always. Wire it to a track to keep the rover moving.",
@@ -336,7 +348,10 @@ impl Kind {
     }
 }
 
-/// The lobber's shortest and longest throw, in metres.
+/// The furthest ahead a sounder can listen, in meters.
+pub const SOUNDER_MAX: f64 = 4.0;
+
+/// The lobber's shortest and longest throw, in meters.
 pub const LOB_MIN: f64 = 1.5;
 pub const LOB_MAX: f64 = 8.0;
 

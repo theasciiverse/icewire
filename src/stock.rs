@@ -27,13 +27,14 @@ pub struct Crate {
 
 /// The crates, in the order they come; the first is what the station
 /// already had.
-pub const CRATES: [Crate; 6] = [
+pub const CRATES: [Crate; 7] = [
     Crate { title: "The station's stores", note: "" },
     Crate { title: "Spares from Houston", note: "Oskar signs for a crate off the supply shuttle: spares from a robotics lab in Houston, packed in shredded newspaper." },
     Crate { title: "The Kiruna crate", note: "A crate from the mining school in Kiruna comes in, with a note in Swedish nobody can read, a narrow little hull and tracked pods for snow." },
     Crate { title: "Surplus from Bangalore", note: "Ruben's friend at the Bangalore yard has sent surplus: a cupola, armour plate and a rooftop beacon, all scuffed." },
     Crate { title: "The Rotterdam pallet", note: "A whole pallet from a Rotterdam dock firm arrives, bolted to a hull so wide it barely fits the lift, with a pair of hover skirts off a harbour ferry tied on top." },
     Crate { title: "The Osaka box", note: "A long box from a walking-machine lab in Osaka: two kinds of legs, and a pennant somebody tucked in for the winner." },
+    Crate { title: "The Tromsø parcel", note: "A flat parcel from the polar institute in Tromsø: wheels with steel studs in them, and a card that says only, for when you go outside." },
 ];
 
 pub static STOCK: &[Stock] = &[
@@ -44,6 +45,7 @@ pub static STOCK: &[Stock] = &[
     // tracks
     Stock { key: "tread", cost: 40, crate_no: 0, blurb: "Grips best and turns on the spot; the heaviest." },
     Stock { key: "wheels", cost: 30, crate_no: 1, blurb: "Lighter and quicker off the line; slide in hard corners." },
+    Stock { key: "studs", cost: 45, crate_no: 6, blurb: "Wheels with steel studs: the best thing on glaze that is not floating; they bog in snow." },
     Stock { key: "skis", cost: 35, crate_no: 2, blurb: "The lightest and fastest flat out; wide, slow turns and little grip." },
     Stock { key: "pods", cost: 50, crate_no: 2, blurb: "Two short tracked pods a side: nearly a tread's grip, a little quicker." },
     Stock { key: "legs", cost: 60, crate_no: 5, blurb: "Two legs a side: they never slide and step round sharply, but they walk, not roll." },
@@ -63,6 +65,7 @@ pub static STOCK: &[Stock] = &[
     Stock { key: "mast", cost: 50, crate_no: 2, blurb: "Finds the other rover, on a mast instead of a dish." },
     Stock { key: "compass", cost: 25, crate_no: 0, blurb: "Points to the beacon." },
     Stock { key: "gauge", cost: 15, crate_no: 0, blurb: "Reads the rover's charge." },
+    Stock { key: "sounder", cost: 20, crate_no: 0, blurb: "Hears what the ground ahead is: snow, glaze or rough ice." },
     Stock { key: "gyro", cost: 40, crate_no: 0, blurb: "Turns the rover without the tracks." },
     // armour and weight
     Stock { key: "armour", cost: 40, crate_no: 3, blurb: "Takes a quarter off every hit on the side it covers (two on a side, more); heavy." },
@@ -165,7 +168,7 @@ mod measure {
     #[ignore]
     fn costs_table() {
         use crate::design::*;
-        for (n, src) in [("starter", STARTER), ("tumbler", TUMBLER), ("sprocket", SPROCKET), ("kettle", KETTLE), ("nightjar", NIGHTJAR), ("sleet", SLEET), ("comet", COMET)] {
+        for (n, src) in [("starter", STARTER), ("tumbler", TUMBLER), ("sprocket", SPROCKET), ("kettle", KETTLE), ("nightjar", NIGHTJAR), ("sleet", SLEET), ("comet", COMET), ("blixt", BLIXT), ("walrus", WALRUS), ("echo", ECHO), ("marmande", MARMANDE)] {
             let d = Design::from_text(src).unwrap();
             let h = d.look();
             let keys: Vec<_> = h.pieces.iter().map(|p| format!("{}={}", p.key, super::cost(p.key))).collect();

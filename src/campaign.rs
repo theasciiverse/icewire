@@ -1,5 +1,6 @@
-//! The league: a first season on Conamara Station, seven nights, each a
-//! scene, a challenge and what came after. Progress is one number in
+//! The league: a first season in the halls of Conamara Station, seven
+//! nights, and a second out on the ice, six; each night a scene, a
+//! challenge and what came after. Progress is one number in
 //! `$XDG_STATE_HOME/icewire/league.txt`: how many nights are won.
 
 use crate::store::state_dir;
@@ -11,7 +12,10 @@ pub struct Chapter {
     pub after: &'static str,
 }
 
-pub const CHAPTERS: [Chapter; 7] = [
+/// Where each season starts, and what it is called.
+pub const SEASONS: [(usize, &str); 2] = [(0, "Season one: the halls"), (7, "Season two: out on the ice")];
+
+pub const CHAPTERS: [Chapter; 13] = [
     Chapter {
         title: "First Night",
         challenge: "ring-hall",
@@ -92,6 +96,92 @@ On the far side waits Nightjar: matte black, no markings, wired by somebody nobo
 
 Out in the window, Jupiter rises over the ice.",
     },
+    Chapter {
+        title: "Snow Day",
+        challenge: "landing-field",
+        before: "You have had the notebook for nine days when Director Okafor stops at your table and puts down a key.
+
+\"Crawler two,\" she says. \"It seats fourteen and it has a heater. I do not want to know why anybody would need it at two in the morning.\" She takes one of your chips. \"The halls are getting small for you people.\"
+
+So the league goes outside, fourteen in the crawler with their noses to the glass. The vents have been snowing for a week. In the middle of the landing field stands a shuttle, white to the knees, and everybody looks at it a little too long before they look at the course.",
+        after: "Your rover comes round the last drift with its lights full of frost, and the crawler shakes with stamping feet.
+
+Hana reads you the time. Then she nods at the shuttle. \"That's mine, you know. When the window opens. Eleven years, and they've finally found somebody who can grow a tomato.\"
+
+Nobody says anything. Ines turns up the heater.",
+    },
+    Chapter {
+        title: "The Mirror",
+        challenge: "mirror",
+        before: "\"You have never seen my rover,\" says Oskar, \"because it is too fast to see.\" Then he opens the crate, and there it is after all: Blixt, yellow, very clean, with a white stripe down the middle.
+
+The lake is as flat as a table. Jupiter lies in it upside down, storm and all, so that the two rovers seem to be parked in the sky.
+
+\"No stopwatch tonight,\" Hana says. \"Both at once. First one home.\" Oskar has gone quiet, which nobody has ever heard before.",
+        after: "Blixt goes past the last checkpoint sideways, and then past it again, backwards, and comes to rest a long way out with its lights still on.
+
+\"It was faster,\" says Ines, writing.
+
+\"It was,\" Oskar says happily. \"Did you see it? It was so much faster.\" He walks out over the stars to fetch it.",
+    },
+    Chapter {
+        title: "The Ridge",
+        challenge: "ridge",
+        before: "For three days no messages have come from home. Ruben has slept in the comms room, and looks it. \"It's the relay on the ridge,\" he says. \"The ice moved and took the mast down. The box is still out there, still blinking. A person in a suit can't get through. It's all rubble and corners.\"
+
+He looks round the crawler, at fourteen people who build small stubborn machines for no reason at all.
+
+\"I'm not asking the league,\" he says. \"I'm just saying it aloud in front of it.\"",
+        after: "The rover comes back out of the ridge with one light broken and the relay box on its back, blinking.
+
+By morning the messages are coming in, three days of them all at once, and there is a line outside the comms room down to the laundry. Ruben's is a drawing of a rover. It has eyelashes. He pins it over the console and goes to bed.",
+    },
+    Chapter {
+        title: "The Plug",
+        challenge: "plug",
+        before: "\"I tried ninety,\" Sami says. \"Ninety was not the answer. The answer was a bigger rover.\"
+
+Walrus takes two people to lift out of the crawler. It is as wide as a door. Sami has found a vent that blew itself out and froze over, a perfect round plug of glaze with a cap of snow in the middle, and has walked its edge with a pot of red paint.
+
+Beyond the paint the ice slopes away into the dark. \"I have a rope on mine,\" Sami says. \"You might like a rope on yours.\"",
+        after: "Walrus goes over the edge slowly, with great dignity, and the rope runs out, and holds.
+
+\"A hundred percent,\" says Sami, hauling, \"and the widest hull there is.\" A pause, and some more hauling. \"I'm not saying anything about next time.\"
+
+Hana laughs until she has to sit down. Then she stops. There is one supply window left before hers.",
+    },
+    Chapter {
+        title: "The Dish Farm",
+        challenge: "dish-farm",
+        before: "The dishes stand in rows with their faces to a small blue star. Ruben walks you down between them and pats each pylon as he passes.
+
+\"My daughter wants to know if I won,\" he says. \"I told her about you. She said, then build a better one, papa.\" He sets Echo down in the snow. There is a pair of eyelashes painted on its nose. \"So this one is by both of us. She did the wiring diagram. I only changed the parts that would have set fire to it.\"",
+        after: "Echo's lights go out one by one, the eyelashes last.
+
+Ruben is already composing the message. \"I'll tell her it was close,\" he says. \"Was it close?\"
+
+You tell him it was close.
+
+\"She'll have a new diagram by Thursday,\" he says, and looks up at the small blue star as if it might already be on its way.",
+    },
+    Chapter {
+        title: "The Long Way Home",
+        challenge: "long-way-home",
+        before: "The window opens at six. At two the whole league is in the crawler, and Hana comes in last with a box under her arm.
+
+\"I never said I didn't have one,\" she says.
+
+Marmande is red, and round, and beautifully made, and there is eleven years of polish on it. Hana hands Ines the stopwatch, and Ines holds it as if it were an egg.
+
+\"From the relay hut to the front door,\" says Hana. \"Over everything. The long way.\" She looks at you, and there is nothing kind in it at all. \"Don't you dare let me win.\"",
+        after: "The two rovers stand ticking in the airlock, snow melting off them into one puddle.
+
+\"Good,\" says Hana. \"Good. Now I can go.\" She takes the stopwatch back from Ines, looks at it, and hangs it round your neck. Marmande she leaves on the shelf in hydroponics, among the tomatoes, with its lights on.
+
+At six the shuttle goes up without a sound. The league stands at the long window in dressing gowns until it is one more star, and then a little longer.
+
+Ines opens the notebook to a fresh page and holds out the pencil. \"Well?\" she says. \"Same time tomorrow?\"",
+    },
 ];
 
 /// How many nights are won; the next one is open.
@@ -113,6 +203,10 @@ mod tests {
     fn every_chapter_has_its_challenge() {
         for c in &CHAPTERS {
             assert!(crate::challenge::by_id(c.challenge).is_some(), "{}", c.challenge);
+            let outside = crate::challenge::ALL[crate::challenge::by_id(c.challenge).unwrap()].outside;
+            let night = CHAPTERS.iter().position(|d| d.challenge == c.challenge).unwrap();
+            assert_eq!(outside, night >= SEASONS[1].0, "{}: the second season is the one outside", c.challenge);
+            assert!(c.title.chars().count() <= 17 && !(c.before.to_string() + c.after).contains(['\u{2014}', '\u{2013}']));
         }
         assert_eq!(load(), 0, "no state folder in tests");
     }

@@ -85,6 +85,8 @@ pub struct App {
     pub speed: usize,
     /// Index into ZOOMS.
     pub zoom: usize,
+    /// Where the arena's camera last was.
+    pub camera: std::cell::Cell<Option<crate::ui::Camera>>,
     /// The hull editor.
     pub hull: crate::build::HullEdit,
     /// Ticks left of the versus card before a battle or the Puck; the
@@ -150,6 +152,7 @@ impl App {
             paused: false,
             speed: 0,
             zoom: 0,
+            camera: Default::default(),
             hull: crate::build::HullEdit::default(),
             versus: 0,
             result: None,
@@ -320,7 +323,9 @@ impl App {
                 let best = !self.quiet() && self.records.offer(ch.id, secs, stars, &self.design.name);
                 let them = sim.rovers.get(1).map(|e| e.design.name.clone()).unwrap_or_default();
                 let what = match ch.goal {
+                    Goal::Race if sim.rovers.len() > 1 => format!("Home before {them}"),
                     Goal::Race => "Lap done".to_string(),
+                    Goal::Maze if ch.outside => "Found the relay box".to_string(),
                     Goal::Maze => "Out through the hatch".to_string(),
                     Goal::Sumo => format!("{them} is out of the ring"),
                     Goal::Battle if sim.rovers.get(1).is_some_and(|e| e.rover.stalled.is_some()) => format!("{them} stalls"),
@@ -345,6 +350,7 @@ impl App {
             }
             Outcome::Lost(why) => RunResult { won: false, secs, stars: 0, best: false, text: format!("Not this time: {why}"), story: false, crate_in: None },
             Outcome::Draw if ch.goal == Goal::Battle => RunResult { won: false, secs, stars: 0, best: false, text: "A draw: nobody comes out ahead".into(), story: false, crate_in: None },
+            Outcome::Draw if ch.goal == Goal::Race => RunResult { won: false, secs, stars: 0, best: false, text: "A dead heat: both home on the same tick".into(), story: false, crate_in: None },
             Outcome::Draw => RunResult { won: false, secs, stars: 0, best: false, text: "Time! Both rovers still on the ice".into(), story: false, crate_in: None },
             Outcome::Running => return,
         };
@@ -383,7 +389,8 @@ impl App {
         self.save();
         self.sim = Some(Sim::new(self.ch, self.design.clone()));
         // a card with both rovers before a fight (not in the lesson)
-        self.versus = if matches!(challenge::ALL[self.ch].goal, Goal::Battle | Goal::Sumo) && self.lesson.is_none() { VERSUS } else { 0 };
+        self.camera.set(None);
+        self.versus = if challenge::ALL[self.ch].opponent.is_some() && self.lesson.is_none() { VERSUS } else { 0 };
         self.result = None;
         self.paused = false;
         self.arena_view = true;

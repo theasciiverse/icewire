@@ -1,5 +1,6 @@
 //! The challenges of the night league at Conamara Station: races, a
-//! maze, a shoving match and battles.
+//! maze, a shoving match and battles; then the second season's, out on
+//! the ice, where the ground changes underfoot.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Goal {
@@ -13,6 +14,7 @@ pub enum Goal {
     Battle,
 }
 
+#[derive(Clone)]
 pub struct Challenge {
     pub id: &'static str,
     pub name: &'static str,
@@ -28,7 +30,7 @@ pub struct Challenge {
     pub par: [f64; 2],
     /// Starting headings in degrees, player then opponent.
     pub headings: [f64; 2],
-    /// The ring's radius in metres, for the Puck.
+    /// The ring's radius in meters, for the Puck.
     pub ring: Option<f64>,
     /// The other rover, as rover-file text.
     pub opponent: Option<&'static str>,
@@ -36,9 +38,11 @@ pub struct Challenge {
     pub beacon: &'static str,
     /// Credits a rover's hull may cost here (`stock`).
     pub budget: u32,
+    /// Out on the surface, walled by ice ridges instead of the station.
+    pub outside: bool,
 }
 
-pub const ALL: [Challenge; 7] = [
+pub const ALL: [Challenge; 13] = [
     Challenge {
         id: "ring-hall",
         name: "Ring Hall Run",
@@ -57,6 +61,7 @@ The compass bearing always points at the next one.",
         opponent: None,
         beacon: "the next checkpoint",
         budget: 350,
+        outside: false,
     },
     Challenge {
         id: "cold-stores",
@@ -77,6 +82,7 @@ and never let go.",
         opponent: None,
         beacon: "the hatch",
         budget: 350,
+        outside: false,
     },
     Challenge {
         id: "puck",
@@ -97,6 +103,7 @@ and whiskers and rangers see the edge.",
         opponent: Some(crate::design::TUMBLER),
         beacon: "Tumbler",
         budget: 400,
+        outside: false,
     },
     Challenge {
         id: "boiler-room",
@@ -106,7 +113,7 @@ and whiskers and rangers see the edge.",
 why the league fights there: nobody upstairs hears a thing. Ruben from \
 comms built Sprocket out of spare parts and a pellet gun meant for \
 knocking frost off the antenna. Every rover starts with 100 charge. A \
-pellet takes 8, a slush ball 20, and a rover at 0 stalls where it \
+pellet takes 5, a slush ball 15, and a rover at 0 stalls where it \
 stands. Stall Sprocket before it stalls you. Radar finds it through the \
 pipes; the compass points at it too.",
         goal: Goal::Battle,
@@ -118,6 +125,7 @@ pipes; the compass points at it too.",
         opponent: Some(crate::design::SPROCKET),
         beacon: "Sprocket",
         budget: 450,
+        outside: false,
     },
     Challenge {
         id: "long-window",
@@ -137,6 +145,7 @@ Hana says it is the fastest lap on Europa if you dare.",
         opponent: None,
         beacon: "the next checkpoint",
         budget: 350,
+        outside: false,
     },
     Challenge {
         id: "laundry",
@@ -156,6 +165,7 @@ Somebody once beat it by going round the machines.",
         opponent: Some(crate::design::KETTLE),
         beacon: "Kettle",
         budget: 500,
+        outside: false,
     },
     Challenge {
         id: "dome",
@@ -176,6 +186,132 @@ to watch.",
         opponent: Some(crate::design::NIGHTJAR),
         beacon: "Nightjar",
         budget: 550,
+        outside: false,
+    },
+    Challenge {
+        id: "landing-field",
+        name: "The Landing Field",
+        tagline: "A lap round a shuttle, in the snow",
+        brief: "Outside, at last. The vents have been throwing up frost all \
+week and it has settled on the landing field in drifts, knee-high to a \
+rover. Six checkpoints round the shuttle. The straight line goes through \
+the snow; the ground crew's swept lanes go round it. Hana has moved her \
+stopwatch to the crawler's window. A sounder tells snow from ice before \
+you are in it.",
+        goal: Goal::Race,
+        map: include_str!("../challenges/landing-field.txt"),
+        limit: 120.0,
+        par: [50.0, 40.0],
+        headings: [90.0, 0.0],
+        ring: None,
+        opponent: None,
+        beacon: "the next checkpoint",
+        budget: 400,
+        outside: true,
+    },
+    Challenge {
+        id: "mirror",
+        name: "The Mirror",
+        tagline: "Against Blixt, on a frozen lake",
+        brief: "A vent opened under the ice in the spring, flooded a hollow \
+and froze again, smooth as glass: Jupiter lies in it upside down. Oskar \
+has brought Blixt, the rover that was always faster, and this time it is \
+on the same course at the same time as you. First one home wins. On the \
+glaze a rover goes where it was going, whatever its tracks say.",
+        goal: Goal::Race,
+        map: include_str!("../challenges/mirror.txt"),
+        limit: 120.0,
+        par: [36.0, 30.5],
+        headings: [90.0, 90.0],
+        ring: None,
+        opponent: Some(crate::design::BLIXT),
+        beacon: "the next checkpoint",
+        budget: 400,
+        outside: true,
+    },
+    Challenge {
+        id: "ridge",
+        name: "The Ridge",
+        tagline: "A maze of broken ice and rubble",
+        brief: "Two plates of ice meet a kilometer from the station and grind \
+each other to pieces, a few centimeters a year. What is left is a maze: \
+walls of blue ice, and passages choked with rubble. The survey team lost \
+a relay box on the far side. Your compass knows where. The rubble stops \
+wheels and tears at skirts, and nobody has walked it but the ones with \
+legs.",
+        goal: Goal::Maze,
+        map: include_str!("../challenges/ridge.txt"),
+        limit: 300.0,
+        par: [110.0, 92.0],
+        headings: [90.0, 0.0],
+        ring: None,
+        opponent: None,
+        beacon: "the relay box",
+        budget: 400,
+        outside: true,
+    },
+    Challenge {
+        id: "plug",
+        name: "The Plug",
+        tagline: "A ring on a frozen vent, and Walrus",
+        brief: "An old vent, plugged with its own meltwater: a disc of glaze \
+ten meters across with a crust of snow in the middle. Sami has built \
+Tumbler a big sibling. Walrus sits on the widest hull in the stores, \
+runs at a hundred percent and does not care for small talk. Push it off \
+the plug. On the snow you can get a grip; on the glaze, only what you \
+brought with you.",
+        goal: Goal::Sumo,
+        map: include_str!("../challenges/plug.txt"),
+        limit: 90.0,
+        par: [40.0, 18.0],
+        headings: [90.0, 270.0],
+        ring: Some(5.0),
+        opponent: Some(crate::design::WALRUS),
+        beacon: "Walrus",
+        budget: 450,
+        outside: true,
+    },
+    Challenge {
+        id: "dish-farm",
+        name: "The Dish Farm",
+        tagline: "Ruben's Echo, among the antennas",
+        brief: "Forty dishes stand out here listening to Earth, on pylons \
+sunk in the ice, with drifts and rubble banked up between them. Ruben \
+knows every one by name. His new rover, Echo, carries both weapons on \
+track pods, comes straight at you and never quite stops. Every rover \
+starts with 100 charge; a pellet takes 5, a slush ball 15. Whoever picks \
+the ground picks the fight.",
+        goal: Goal::Battle,
+        map: include_str!("../challenges/dish-farm.txt"),
+        limit: 120.0,
+        par: [15.0, 35.0],
+        headings: [90.0, 270.0],
+        ring: None,
+        opponent: Some(crate::design::ECHO),
+        beacon: "Echo",
+        budget: 550,
+        outside: true,
+    },
+    Challenge {
+        id: "long-way-home",
+        name: "The Long Way Home",
+        tagline: "Against Hana's own rover",
+        brief: "From the relay hut to the airlock door by the long way: over \
+the drifts, across the end of the frozen lake, through the edge of the \
+ridge and home. Hana has held the stopwatch for everybody else for eleven \
+years. Tonight she has given it to Ines. Marmande is hers, red as a \
+tomato, and it slows down for exactly as long as it must. First one home \
+wins.",
+        goal: Goal::Race,
+        map: include_str!("../challenges/long-way-home.txt"),
+        limit: 150.0,
+        par: [44.0, 41.0],
+        headings: [90.0, 90.0],
+        ring: None,
+        opponent: Some(crate::design::MARMANDE),
+        beacon: "the next checkpoint",
+        budget: 450,
+        outside: true,
     },
 ];
 

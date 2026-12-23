@@ -108,7 +108,11 @@ Besides wired rovers and Lua, Icewire is meant to be playable by programs:
 
 ## Status
 
-0.7.0, the stores, built 2026-11-29: the hull in its own tab at every size
+0.8.0, out on the ice, built 2026-12-23: ground that differs (`chassis::Ground`:
+snow, glaze, rough), a sounder to hear it ahead, races against another
+rover, studded wheels, and a second season of six nights with four new
+rivals (Blixt, Walrus, Echo, Marmande).
+Before it, 0.7.0, the stores, built 2026-11-29: the hull in its own tab at every size
 and drawn twice as big, a stock of pieces with prices, a budget per
 challenge, crates from Earth as the league goes on, armour and ballast, and
 running gear beyond treads, wheels and skis: track pods, walker legs,
@@ -129,13 +133,14 @@ Icewire uses no MindRover name, text, art, component names or levels, so
 it does not wait on the CogniToy rights research; that research matters
 only if we ever want the MindRover name or content itself.
 
-## Code (0.7.0)
+## Code (0.8.0)
 
 Rust 2024 + Ratatui 0.30, `log`, `env_logger`, and `mlua` with Lua 5.4
 vendored (built from source by `cc`, so no system Lua), `libc` on Unix
-(to kill a bot's process group). Modules: `parts` (the twenty parts), `design` (a rover's
+(to kill a bot's process group). Modules: `parts` (the twenty-one parts), `design` (a rover's
 parts and wires, its text format, the built-in rovers Homer, Tumbler,
-Sprocket, Kettle, Nightjar, Comet and Sleet), `brain` (evaluates the wiring each tick, sources first, loops read
+Sprocket, Kettle, Nightjar, Comet and Sleet, and the second season's
+Blixt, Walrus, Echo and Marmande, whose bodies `dress_rivals` prints), `brain` (evaluates the wiring each tick, sources first, loops read
 last tick), `sim` (tile arena, disc rovers, 60 Hz fixed-step physics,
 sensors, the rules), `geom` (our own sin, cos, atan2, so runs are bit for
 bit the same everywhere), `route` (A* wire routing on the bench),
@@ -153,16 +158,17 @@ it fits, `hull::magnify`, z switches; pick, place, mirror, swap, paint;
 a body's side is its part's mount; parts added to a built hull ask to be
 placed, and a part without a body stops the run; a opens the stores),
 `stock` (the stores: every piece's price, the crate from Earth that
-brings it, one after each of the first five league nights won, going by
+brings it, one after each of the first six league nights won, going by
 `App::won`, and a line on what it does; each challenge has a `budget`,
 and a rover over it does not run; `built_in_rovers_fit_their_budgets`
 checks every built-in rover fits the challenges it is meant for, so
 rerun it after changing a price, a budget or a built-in rover), `chassis` (how the build drives: mass, inertia, centre of mass, the two
 tracks' kinds and levers, gun offsets, as factors against the reference
 build, a plain Mule, where every factor is exactly 1 so such rovers drive
-bit for bit as before; chips, eyes, whiskers, logic and decoration weigh
-nothing; armour on a side takes a quarter off each hit there, `chassis::armoured`), `challenge` (the seven challenges and their par times or, in battles,
-charge to keep), `campaign` (the league's seven nights and their
+bit for bit as before; `Footing`, how each track does on each `Ground`,
+all ones on plain ice; chips, eyes, whiskers, logic and decoration weigh
+nothing; armour on a side takes a quarter off each hit there, `chassis::armoured`), `challenge` (the thirteen challenges, `outside` for the second season's; map letters: `:` snow, `=` glaze, `^` rough, `a` to `i` checkpoints on glaze; their par times or, in battles,
+charge to keep), `campaign` (the league's two seasons, thirteen nights, and their
 scenes, progress in `league.txt`), `store` (state
 folder; `None` in tests), `app` (screens and keys), `ui` (drawing),
 `lua` (the sandboxed Lua brain, its host API, the compiler from wiring
@@ -184,6 +190,9 @@ gunner with a lobber beats Kettle but not Nightjar, and a tuned fighter
 gets three stars in all three (its settings differ per arena since 0.6.0
 made the turret and mortar weigh; `CH=<challenge> cargo test --release
 search_fighter -- --ignored --nocapture` lists three-star settings).
+Outside, `the_ladder_outside` pins which gear and power win what; `outside_table`,
+`search_outside` and `maze_candidates` (all ignored, `-- --ignored --nocapture`) measure
+after tuning a `Footing`, a map or a rival: no running gear may be best on every course.
 Armour is measured, not pinned: `cargo test --release armour_table -- --ignored --nocapture` (one nose plate lets the gunner with a lobber beat Nightjar, two weigh too much in the laundry). Rerun them after any physics change; `chassis` tests check a plain Mule
 is exactly the reference build. Ignored tables measure the build's
 choices with the same wiring (`cargo test --release chassis_table` and
@@ -192,7 +201,7 @@ a chassis or a track kind, so none becomes a free gain. The hull editor
 has a seeded fuzz test (`FUZZ_STEPS=20000 cargo test --release
 random_keys` for a long run), and `main.rs` plays the demo tour headless
 and checks it ends on Sleet Lua. Snapshot tests render screens for eyes:
-`ICEWIRE_SNAP=<dir> cargo test -- --ignored arena_snapshots hull_snapshots`,
+`ICEWIRE_SNAP=<dir> cargo test -- --ignored arena_snapshots hull_snapshots outside_snapshots`,
 then `tools/looks/ansi2png.py` on the `.ansi` files. `cargo test trace_maze -- --ignored --nocapture` with
 `ROVER=<file>` and `CH=<challenge>` prints a run's trace for tuning.
 
