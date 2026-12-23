@@ -1,7 +1,6 @@
 **NOBODY ON CONAMARA STATION IS SUPPOSED TO BE RACING THE WORK ROVERS. EVERYBODY IS.**
 
-Under the ice of Europa, with Jupiter filling the long window on the
-upper deck, the night shift has a league. You get a Mule: a squat
+On Europa, with Jupiter filling the long window on the upper deck, the night shift has a league. You get a Mule: a squat
 ice-crawler with two drive tracks, a gyro, eight sensor slots, two weapon
 mounts and a logic board. You do not drive it. You wire it. Sensors feel the world, logic decides, the
 tracks move, and then you let go and watch what you built try its best.
@@ -13,9 +12,9 @@ ranger's number dropping under 3, there is the compare flipping on,
 there go the tracks easing off for the corner.
 
 Beside the wiring sits the rover's body, built from pieces you pick and
-place on a light Skiff, a Mule or a heavy Hauler: treads with their road
-wheels, wheels or skis, a turret, a slush
-mortar, a radar dish, eyes for the rangers, and fins, lights, a spoiler
+place on a light Skiff, a Mule or a heavy Hauler: treads, wheels,
+studded wheels, skis, track pods, walker legs, spider legs or hover
+skirts, a turret, a slush mortar, a radar dish, eyes for the rangers, and fins, lights, a spoiler
 or a rooftop beacon just because. Paint it any of twelve colors. Where an
 eye sits is where it looks, and the build drives: a heavy rover is slow
 off the mark and hard to shove, wheels slide on the ice, and weight off
@@ -23,14 +22,18 @@ the middle pulls it to one side. Out in the arena your rover crosses the
 ice in its own paint, treads rolling, eyes lighting as they see, the
 turret flashing as it fires.
 
+The pieces come from the station's stores. Each has its price, each
+challenge has a budget, and crates from Earth bring more as the league
+goes on.
+
 ## The night league
 
 On your first night, Ines, who runs the league from a paper notebook,
-pushes a rover into your hands. Seven nights later you are under the dome
+pushes a rover into your hands. On the seventh night you are under the dome
 at midnight, facing a matte black rover nobody will admit to wiring. In
-between come Hana and her stopwatch, Oskar who is always faster, Sami and
+between come Hana and her stopwatch, Oskar who swears his was faster, Sami and
 the meltwater, and Ruben from comms, who fights in the boiler room and
-sends his daughter forty-minute messages about it.
+tells his daughter all about it, forty minutes there and forty back.
 
 - **Ring Hall Run**: one lap of the lower deck, past the laundry and the
   pump columns, eight checkpoints in order. Homer, waiting in your
@@ -70,7 +73,8 @@ you have.
 - **Sensors**: a bumper that feels a touch, a whisker that feels what is
   near, a ranger that measures the way ahead, a compass that knows your
   heading or the way to the beacon, a radar that finds the nearest rover
-  through walls, and a gauge for your own charge
+  through walls, a sounder that hears what ground is coming, and a gauge
+  for your own charge
 - **Logic**: AND, OR, NOT, compare, timer, toggle, counter, memory and a
   number
 - **Drive**: a left track and a right track, each with forward and back,
@@ -129,4 +133,4 @@ watching, and watch the best matches again as replays.
 
 ## Credits
 
-Made by Asciiverse, from David Sandquist's design. MIT licence.
+Made by Asciiverse, from David Sandquist's design. MIT license.
